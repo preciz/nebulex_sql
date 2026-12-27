@@ -1,0 +1,13 @@
+/_build/
+/cover/
+/deps/
+/doc/
+/priv/
+/tmp/
+/.elixir_ls/
+mix.lock
+/*.db
+/*.db-*
+erl_crash.dump
+*.ez
+*.tar

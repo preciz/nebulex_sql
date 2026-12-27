@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - 2026-12-27
+
+### Added
+
+- Initial release of `Nebulex.Adapters.Ecto` for Nebulex 3.1+.
+- Full implementation of `Nebulex.Adapter`, `Nebulex.Adapter.KV`,
+  `Nebulex.Adapter.CompositeKV`, `Nebulex.Adapter.Queryable`,
+  `Nebulex.Adapter.Transaction`, `Nebulex.Adapter.Observable`, and
+  `Nebulex.Adapter.Info` (including `:storage` info and built-in stats).
+- First-class `PostgreSQL` (`UNLOGGED` tables, `fillfactor`, partial `expires_at`
+  index, single-roundtrip upserts, `RETURNING`, `FOR UPDATE`) and `SQLite`
+  (`BEGIN IMMEDIATE` write transactions, `SQLITE_BUSY` retry with optional
+  graceful write-drop) dialects, plus a portable `Generic` dialect for other
+  Ecto SQL adapters (MySQL/MyXQL, TDS, CockroachDB, etc.).
+- Pluggable `Nebulex.Adapters.Ecto.Codec` behaviour and default binary-aware,
+  deterministic codec with optional zlib compression and `:decode_opts`.
+- Composable Ecto querying via `Nebulex.Adapters.Ecto.Query`, index-accelerated
+  `{:prefix, binary}` queries, `:expired` queries, and keyset-paginated lazy
+  streaming (`stream/2`).
+- Built-in `:default_ttl`, `:ttl_jitter`, lazy expiration on read, and optional
+  background or external garbage collection (`Nebulex.Adapters.Ecto.GC`) with
+  optional `:max_size` LRU-by-`touched_at` eviction.
+- Versioned migration helper `Nebulex.Adapters.Ecto.Migration`.
