@@ -77,6 +77,7 @@ defmodule NebulexSQL.MixProject do
       files: ~w(lib .formatter.exs mix.exs README.md LICENSE CHANGELOG.md),
       links: %{
         "GitHub" => @source_url,
+        "HexDocs" => "https://hexdocs.pm/nebulex_sql",
         "Changelog" => "#{@source_url}/blob/main/CHANGELOG.md"
       }
     ]
@@ -85,6 +86,7 @@ defmodule NebulexSQL.MixProject do
   defp docs do
     [
       main: "readme",
+      canonical: "https://hexdocs.pm/nebulex_sql",
       source_ref: "v#{@version}",
       source_url: @source_url,
       extras: [
