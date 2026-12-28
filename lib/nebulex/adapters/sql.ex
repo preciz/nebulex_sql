@@ -69,6 +69,14 @@ defmodule Nebulex.Adapters.SQL do
 
   4. Add `MyApp.Cache` to your application supervision tree (after `MyApp.Repo`).
 
+  ## Declarative Caching (`Nebulex.Caching`)
+
+  When using `Nebulex.Caching` decorators with a shared SQL cache, configure
+  `default_key_generator: &Nebulex.Adapters.SQL.generate_key/1` to avoid
+  cross-function collisions, PostgreSQL's ~2,704-byte B-tree key limit on large
+  arguments, and 32-bit `:erlang.phash2/1` hash collisions. See `generate_key/1`
+  for details and `Context.args` caveats.
+
   ## Queryable API
 
   In addition to Nebulex's shared queries (`in: keys` and `query: nil`), this
@@ -112,6 +120,65 @@ defmodule Nebulex.Adapters.SQL do
             decode_value: 2,
             resolve_runtime_compression: 2,
             project_row: 3}
+
+  ## Key Generator for Nebulex.Caching
+
+  @doc """
+  SQL-safe key generator for `Nebulex.Caching` decorators.
+
+  Pass `&Nebulex.Adapters.SQL.generate_key/1` as `:default_key_generator` when
+  using `Nebulex.Caching`:
+
+      defmodule MyApp.Search do
+        use Nebulex.Caching,
+          cache: MyApp.Cache,
+          default_key_generator: &Nebulex.Adapters.SQL.generate_key/1
+
+        @decorate cacheable(opts: [ttl: :timer.hours(24)])
+        def web_search(model, long_prompt) do
+          ...
+        end
+      end
+
+  Generates a deterministic, fixed-size binary key of the form:
+
+      "\#{inspect(module)}/\#{function_name}/\#{arity}/\#{sha256_hex}"
+
+  Compared to Nebulex's default key generator, this avoids:
+
+    * Cross-module, cross-function, and cross-arity collisions on a shared SQL table.
+    * PostgreSQL's B-tree primary key size limit (~2,704 bytes) when arguments are large.
+    * 32-bit `:erlang.phash2/1` birthday collisions on long-lived caches.
+
+  Because the key is a binary prefixed with module, function name, and arity,
+  you can evict cached results with index-accelerated prefix queries:
+
+      MyApp.Cache.delete_all(query: {:prefix, "\#{inspect(MyApp.Search)}/web_search/"})
+
+  ## Caveat on `Context.args`
+
+  Per `Nebulex.Caching.Decorators.Context`, `context.args` only includes
+  arguments bound to non-underscored variables. Underscored arguments (`_opts`),
+  literal pattern matches (`def fetch(:provider_a, id)`), and destructured
+  structs without a variable binding (`%User{id: id}`) are excluded from
+  `context.args`. Bind a variable (for example, `provider` or `%User{} = user`)
+  or pass an explicit `:key` option when those clauses must produce distinct keys.
+  """
+  @spec generate_key(%{
+          required(:module) => module(),
+          required(:function_name) => atom(),
+          required(:arity) => non_neg_integer(),
+          required(:args) => list()
+        }) :: binary()
+  def generate_key(%{module: module, function_name: fun, arity: arity, args: args}) do
+    hash =
+      args
+      |> :erlang.term_to_binary([:deterministic])
+      |> then(&:crypto.hash(:sha256, &1))
+      |> Base.encode16(case: :lower)
+
+    "#{inspect(module)}/#{fun}/#{arity}/#{hash}"
+  end
 
   ## Nebulex.Adapter
 

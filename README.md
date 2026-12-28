@@ -144,6 +144,36 @@ MyApp.Cache.put("user/123", %{name: "Ada"}, ttl: :timer.hours(1))
 {:ok, _expired} = MyApp.Cache.delete_all(query: :expired)
 ```
 
+### Declarative Caching (`Nebulex.Caching`)
+
+Use `&Nebulex.Adapters.SQL.generate_key/1` as `:default_key_generator` so
+decorated functions get deterministic SHA-256 binary keys scoped by module,
+function, and arity — avoiding cross-function collisions, 32-bit `phash2`
+collisions, and PostgreSQL's ~2,704-byte B-tree primary key limit on large
+arguments:
+
+```elixir
+defmodule MyApp.Search do
+  use Nebulex.Caching,
+    cache: MyApp.Cache,
+    default_key_generator: &Nebulex.Adapters.SQL.generate_key/1
+
+  @decorate cacheable(opts: [ttl: :timer.hours(24)])
+  def query(model, long_prompt) do
+    ...
+  end
+end
+
+# Evict all cached entries for a function or module via prefix scan
+MyApp.Cache.delete_all(query: {:prefix, "#{inspect(MyApp.Search)}/query/"})
+```
+
+> **Note:** Per `Nebulex.Caching.Decorators.Context`, `context.args` only
+> includes arguments bound to non-underscored variables — literal clause heads
+> (e.g. `def fetch(:provider_a, id)`) and destructured structs without a
+> variable binding (e.g. `%User{id: id}`) are excluded. Bind a variable
+> (`provider` or `%User{} = user`) or pass an explicit `:key` when needed.
+
 ### Composable Ecto Queries
 
 ```elixir

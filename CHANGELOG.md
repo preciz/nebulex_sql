@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `:decode_fun` option to `Nebulex.Adapters.SQL.Codec.Default` (accepting
   a 1-arity function or `{module, function}` tuple, e.g.,
   `&Plug.Crypto.non_executable_binary_to_term/1`) for custom ETF term decoding.
+- Added `Nebulex.Adapters.SQL.generate_key/1`, a deterministic SHA-256 binary
+  key generator for `Nebulex.Caching` (`default_key_generator:`) scoped by
+  module, function name, and arity, compatible with `{:prefix, ...}` eviction
+  and safe for PostgreSQL's B-tree key size limit.
 
 ## [0.3.0] - 2026-12-28
 
