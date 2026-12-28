@@ -43,8 +43,8 @@ defmodule NebulexSQL.MixProject do
   defp deps do
     [
       {:nebulex, "~> 3.1"},
-      {:ecto, "~> 3.12"},
-      {:ecto_sql, "~> 3.12"},
+      {:ecto, "~> 3.13"},
+      {:ecto_sql, "~> 3.13"},
       {:nimble_options, "~> 1.0"},
       {:telemetry, "~> 1.0"},
 

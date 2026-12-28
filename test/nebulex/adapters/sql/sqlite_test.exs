@@ -46,7 +46,7 @@ defmodule Nebulex.Adapters.SQL.SQLiteTest do
       raise RuntimeError, "Database busy"
     end
 
-    def transaction(_fun, _opts) do
+    def transact(_fun, _opts) do
       raise RuntimeError, "Database busy"
     end
   end

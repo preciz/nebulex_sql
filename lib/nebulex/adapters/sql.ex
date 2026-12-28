@@ -346,21 +346,18 @@ defmodule Nebulex.Adapters.SQL do
       tx_opts = build_write_tx_opts(meta, opts)
       insert_opts = [on_conflict: :nothing] ++ target_opt ++ repo_opts
 
-      {:ok, inserted?} =
-        repo.transaction(
-          fn ->
-            from(c in table,
-              where: c.key == ^key and not is_nil(c.expires_at) and c.expires_at <= ^now
-            )
-            |> repo.delete_all(repo_opts)
+      repo.transact(
+        fn ->
+          from(c in table,
+            where: c.key == ^key and not is_nil(c.expires_at) and c.expires_at <= ^now
+          )
+          |> repo.delete_all(repo_opts)
 
-            {count, _} = repo.insert_all(table, [row], insert_opts)
-            count > 0
-          end,
-          tx_opts
-        )
-
-      {:ok, inserted?}
+          {count, _} = repo.insert_all(table, [row], insert_opts)
+          {:ok, count > 0}
+        end,
+        tx_opts
+      )
     end
   end
 
@@ -488,7 +485,7 @@ defmodule Nebulex.Adapters.SQL do
     encoded_keys = Enum.map(rows, & &1.key)
 
     result =
-      repo.transaction(
+      repo.transact(
         fn ->
           any_alive? =
             encoded_keys
@@ -501,9 +498,9 @@ defmodule Nebulex.Adapters.SQL do
             end)
 
           if any_alive? do
-            false
+            {:ok, false}
           else
-            insert_all_new_atomic!(
+            insert_all_new_atomic(
               repo,
               table,
               dialect,
@@ -525,7 +522,7 @@ defmodule Nebulex.Adapters.SQL do
     end
   end
 
-  defp insert_all_new_atomic!(
+  defp insert_all_new_atomic(
          repo,
          table,
          dialect,
@@ -539,13 +536,7 @@ defmodule Nebulex.Adapters.SQL do
     if dialect.supports_conditional_upsert?() do
       conflict_query = Dialect.put_new_conflict_query(table, now)
       insert_opts = [on_conflict: conflict_query] ++ target_opt ++ repo_opts
-
-      Enum.each(Enum.chunk_every(rows, batch_size), fn chunk ->
-        {count, _} = repo.insert_all(table, chunk, insert_opts)
-        if count != length(chunk), do: repo.rollback(:conflict)
-      end)
-
-      true
+      insert_chunks_or_conflict(repo, table, rows, batch_size, insert_opts)
     else
       Enum.each(Enum.chunk_every(encoded_keys, batch_size), fn key_chunk ->
         from(c in table,
@@ -555,14 +546,17 @@ defmodule Nebulex.Adapters.SQL do
       end)
 
       insert_opts = [on_conflict: :nothing] ++ target_opt ++ repo_opts
-
-      Enum.each(Enum.chunk_every(rows, batch_size), fn chunk ->
-        {count, _} = repo.insert_all(table, chunk, insert_opts)
-        if count != length(chunk), do: repo.rollback(:conflict)
-      end)
-
-      true
+      insert_chunks_or_conflict(repo, table, rows, batch_size, insert_opts)
     end
+  end
+
+  defp insert_chunks_or_conflict(repo, table, rows, batch_size, insert_opts) do
+    rows
+    |> Enum.chunk_every(batch_size)
+    |> Enum.reduce_while({:ok, true}, fn chunk, acc ->
+      {count, _} = repo.insert_all(table, chunk, insert_opts)
+      if count == length(chunk), do: {:cont, acc}, else: {:halt, {:error, :conflict}}
+    end)
   end
 
   @impl true
@@ -615,7 +609,7 @@ defmodule Nebulex.Adapters.SQL do
         tx_opts = build_write_tx_opts(meta, opts)
 
         {:ok, outcome} =
-          repo.transaction(
+          repo.transact(
             fn ->
               row =
                 from(c in table,
@@ -625,20 +619,23 @@ defmodule Nebulex.Adapters.SQL do
                 |> dialect.lock_for_update()
                 |> repo.all(repo_opts)
 
-              case row do
-                [] ->
-                  {:error, :not_found}
+              outcome =
+                case row do
+                  [] ->
+                    {:error, :not_found}
 
-                [{value, expires_at}] ->
-                  from(c in table, where: c.key == ^encoded_key)
-                  |> repo.delete_all(repo_opts)
+                  [{value, expires_at}] ->
+                    from(c in table, where: c.key == ^encoded_key)
+                    |> repo.delete_all(repo_opts)
 
-                  if alive_entry?(expires_at, now) do
-                    {:ok, decode_value(meta, value)}
-                  else
-                    {:error, :expired}
-                  end
-              end
+                    if alive_entry?(expires_at, now) do
+                      {:ok, decode_value(meta, value)}
+                    else
+                      {:error, :expired}
+                    end
+                end
+
+              {:ok, outcome}
             end,
             tx_opts
           )
@@ -668,15 +665,12 @@ defmodule Nebulex.Adapters.SQL do
     exp = expires_at(now, effective_ttl)
 
     with_retry(meta, :read_write, fn ->
-      {:ok, outcome} =
-        repo.transaction(
-          fn ->
-            do_update_counter(meta, encoded_key, amount, default, exp, now, repo_opts, opts)
-          end,
-          tx_opts
-        )
-
-      case outcome do
+      case repo.transact(
+             fn ->
+               do_update_counter(meta, encoded_key, amount, default, exp, now, repo_opts, opts)
+             end,
+             tx_opts
+           ) do
         {:ok, new_val} -> {:ok, new_val}
         {:error, reason} -> wrap_error(Nebulex.Error, reason: reason)
       end
@@ -991,7 +985,7 @@ defmodule Nebulex.Adapters.SQL do
   def transaction(%{repo: repo} = meta, fun, opts) do
     repo_opts = build_repo_opts(meta, opts)
 
-    case repo.transaction(fn -> fun.() end, repo_opts) do
+    case repo.transact(fn -> {:ok, fun.()} end, repo_opts) do
       {:ok, result} -> {:ok, result}
       {:error, reason} -> wrap_error(Nebulex.Error, reason: reason)
     end
