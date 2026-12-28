@@ -57,7 +57,7 @@ Add `:nebulex_sql` (and `:decorator` if using `Nebulex.Caching`) to `mix.exs`:
 ```elixir
 def deps do
   [
-    {:nebulex_sql, "~> 0.3.0"},
+    {:nebulex_sql, "~> 0.3.1"},
     {:decorator, "~> 1.4"}
   ]
 end
