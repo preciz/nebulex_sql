@@ -1,7 +1,8 @@
-# NebulexEcto
+# NebulexSQL
 
-A fast, general-purpose **Ecto** cache adapter for **Nebulex 3**, supporting
-**PostgreSQL**, **SQLite (`ecto_sqlite3`)**, and any other Ecto SQL adapter.
+A fast, general-purpose **SQL** cache adapter for **Nebulex 3** (backed by Ecto),
+supporting **PostgreSQL**, **SQLite (`ecto_sqlite3`)**, and any other Ecto SQL
+adapter.
 
 Use your existing PostgreSQL database as a shared, persistent cache across BEAM
 nodes (without introducing Redis), or use SQLite as a durable node-local cache —
@@ -21,7 +22,7 @@ all behind the standard `Nebulex.Cache` and `Nebulex.Caching` APIs, with full
     `BEGIN IMMEDIATE` write transactions, configurable `SQLITE_BUSY` retry with
     jittered backoff, and optional `on_busy: :drop` graceful degradation.
   - **Other Ecto adapters**: Portable `Generic` dialect (handles MyXQL, TDS,
-    CockroachDB, etc.) and an extensible `Nebulex.Adapters.Ecto.Dialect`
+    CockroachDB, etc.) and an extensible `Nebulex.Adapters.SQL.Dialect`
     behaviour.
 - **TTL & Jitter**: Millisecond TTLs, optional `:default_ttl`, and `:ttl_jitter`
   (cache-wide or per-command) to prevent thundering-herd expirations.
@@ -30,9 +31,9 @@ all behind the standard `Nebulex.Cache` and `Nebulex.Caching` APIs, with full
   - `query: :expired` for external/cron sweeps (e.g., Oban).
   - Index-accelerated `query: {:prefix, "user/"}` byte-range scans (no `LIKE`
     wildcard pitfalls or collation issues).
-  - Full `%Ecto.Query{}` composability via `Nebulex.Adapters.Ecto.Query`.
+  - Full `%Ecto.Query{}` composability via `Nebulex.Adapters.SQL.Query`.
   - Keyset-paginated lazy `stream/2` that works outside DB transactions.
-- **Fast, pluggable serialization**: `Nebulex.Adapters.Ecto.Codec.Default`
+- **Fast, pluggable serialization**: `Nebulex.Adapters.SQL.Codec.Default`
   passes raw binaries through without ETF wrapping or double-compression,
   encodes terms deterministically for canonical map keys, and supports optional
   zlib compression and `:decode_opts` (e.g., `[:safe]`).
@@ -43,12 +44,12 @@ all behind the standard `Nebulex.Cache` and `Nebulex.Caching` APIs, with full
 
 ## Installation
 
-Add `:nebulex_ecto` (and `:decorator` if using `Nebulex.Caching`) to `mix.exs`:
+Add `:nebulex_sql` (and `:decorator` if using `Nebulex.Caching`) to `mix.exs`:
 
 ```elixir
 def deps do
   [
-    {:nebulex_ecto, "~> 0.1.0"},
+    {:nebulex_sql, "~> 0.1.0"},
     {:decorator, "~> 1.4"}
   ]
 end
@@ -62,8 +63,8 @@ end
 defmodule MyApp.Repo.Migrations.CreateNebulexCache do
   use Ecto.Migration
 
-  def up, do: Nebulex.Adapters.Ecto.Migration.up()
-  def down, do: Nebulex.Adapters.Ecto.Migration.down()
+  def up, do: Nebulex.Adapters.SQL.Migration.up()
+  def down, do: Nebulex.Adapters.SQL.Migration.down()
 end
 ```
 
@@ -78,7 +79,7 @@ partial index on `expires_at WHERE expires_at IS NOT NULL`. Pass
 defmodule MyApp.Cache do
   use Nebulex.Cache,
     otp_app: :my_app,
-    adapter: Nebulex.Adapters.Ecto
+    adapter: Nebulex.Adapters.SQL
 end
 ```
 
@@ -134,7 +135,7 @@ MyApp.Cache.put("user/123", %{name: "Ada"}, ttl: :timer.hours(1))
 
 ```elixir
 import Ecto.Query
-alias Nebulex.Adapters.Ecto.Query, as: CacheQuery
+alias Nebulex.Adapters.SQL.Query, as: CacheQuery
 
 query =
   MyApp.Cache

@@ -1,9 +1,9 @@
-defmodule Nebulex.Adapters.Ecto.PostgresTest do
-  use NebulexEcto.Test.CacheTestSuite,
-    cache: NebulexEcto.Test.PostgresCache,
-    repo: NebulexEcto.Test.PostgresRepo
+defmodule Nebulex.Adapters.SQL.PostgresTest do
+  use NebulexSQL.Test.CacheTestSuite,
+    cache: NebulexSQL.Test.PostgresCache,
+    repo: NebulexSQL.Test.PostgresRepo
 
-  alias NebulexEcto.Test.{
+  alias NebulexSQL.Test.{
     CompressedPostgresCache,
     PostgresCache,
     PostgresRepo,

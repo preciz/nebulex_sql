@@ -1,13 +1,13 @@
-defmodule Nebulex.Adapters.Ecto.Query do
+defmodule Nebulex.Adapters.SQL.Query do
   @moduledoc """
-  Composable Ecto query helpers for `Nebulex.Adapters.Ecto`.
+  Composable Ecto query helpers for `Nebulex.Adapters.SQL`.
 
   Queries built with this module can be passed directly to
   `c:Nebulex.Cache.get_all/2`, `c:Nebulex.Cache.count_all/2`,
   `c:Nebulex.Cache.delete_all/2`, and `c:Nebulex.Cache.stream/2`:
 
       import Ecto.Query
-      alias Nebulex.Adapters.Ecto.Query, as: CacheQuery
+      alias Nebulex.Adapters.SQL.Query, as: CacheQuery
 
       query =
         MyCache
@@ -63,7 +63,7 @@ defmodule Nebulex.Adapters.Ecto.Query do
   def prefix(query, binary_prefix, cache_or_meta_or_opts \\ [])
 
   def prefix(query, binary_prefix, opts) when is_binary(binary_prefix) and is_list(opts) do
-    codec = Keyword.get(opts, :codec, Nebulex.Adapters.Ecto.Codec.Default)
+    codec = Keyword.get(opts, :codec, Nebulex.Adapters.SQL.Codec.Default)
     codec_opts = Keyword.get(opts, :codec_opts, [])
     apply_prefix(query, binary_prefix, codec, codec_opts)
   end

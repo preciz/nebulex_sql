@@ -1,27 +1,27 @@
-defmodule Nebulex.Adapters.Ecto.SQLiteTest do
-  use NebulexEcto.Test.CacheTestSuite,
-    cache: NebulexEcto.Test.SQLiteCache,
-    repo: NebulexEcto.Test.SQLiteRepo
+defmodule Nebulex.Adapters.SQL.SQLiteTest do
+  use NebulexSQL.Test.CacheTestSuite,
+    cache: NebulexSQL.Test.SQLiteCache,
+    repo: NebulexSQL.Test.SQLiteRepo
 
   defmodule FlakyBusyDialect do
-    @behaviour Nebulex.Adapters.Ecto.Dialect
+    @behaviour Nebulex.Adapters.SQL.Dialect
 
     @impl true
-    defdelegate supports_returning?, to: Nebulex.Adapters.Ecto.Dialect.SQLite
+    defdelegate supports_returning?, to: Nebulex.Adapters.SQL.Dialect.SQLite
     @impl true
-    defdelegate supports_conditional_upsert?, to: Nebulex.Adapters.Ecto.Dialect.SQLite
+    defdelegate supports_conditional_upsert?, to: Nebulex.Adapters.SQL.Dialect.SQLite
     @impl true
-    defdelegate conflict_target(adapter), to: Nebulex.Adapters.Ecto.Dialect.SQLite
+    defdelegate conflict_target(adapter), to: Nebulex.Adapters.SQL.Dialect.SQLite
     @impl true
-    defdelegate write_transaction_opts, to: Nebulex.Adapters.Ecto.Dialect.SQLite
+    defdelegate write_transaction_opts, to: Nebulex.Adapters.SQL.Dialect.SQLite
     @impl true
-    defdelegate default_batch_size, to: Nebulex.Adapters.Ecto.Dialect.SQLite
+    defdelegate default_batch_size, to: Nebulex.Adapters.SQL.Dialect.SQLite
     @impl true
-    defdelegate default_busy_retries, to: Nebulex.Adapters.Ecto.Dialect.SQLite
+    defdelegate default_busy_retries, to: Nebulex.Adapters.SQL.Dialect.SQLite
     @impl true
-    defdelegate lock_for_update(q), to: Nebulex.Adapters.Ecto.Dialect.SQLite
+    defdelegate lock_for_update(q), to: Nebulex.Adapters.SQL.Dialect.SQLite
     @impl true
-    defdelegate delete_overflow(r, s, m, o), to: Nebulex.Adapters.Ecto.Dialect.SQLite
+    defdelegate delete_overflow(r, s, m, o), to: Nebulex.Adapters.SQL.Dialect.SQLite
 
     @impl true
     def retryable_error?(%RuntimeError{message: "Database busy"}), do: true
@@ -49,8 +49,8 @@ defmodule Nebulex.Adapters.Ecto.SQLiteTest do
 
   defmodule DropOnBusyCache do
     use Nebulex.Cache,
-      otp_app: :nebulex_ecto,
-      adapter: Nebulex.Adapters.Ecto
+      otp_app: :nebulex_sql,
+      adapter: Nebulex.Adapters.SQL
   end
 
   describe "SQLite busy retry and graceful degradation" do

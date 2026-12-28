@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Initial release of `Nebulex.Adapters.Ecto` for Nebulex 3.1+.
+- Initial release of `Nebulex.Adapters.SQL` for Nebulex 3.1+.
 - Full implementation of `Nebulex.Adapter`, `Nebulex.Adapter.KV`,
   `Nebulex.Adapter.CompositeKV`, `Nebulex.Adapter.Queryable`,
   `Nebulex.Adapter.Transaction`, `Nebulex.Adapter.Observable`, and
@@ -19,12 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`BEGIN IMMEDIATE` write transactions, `SQLITE_BUSY` retry with optional
   graceful write-drop) dialects, plus a portable `Generic` dialect for other
   Ecto SQL adapters (MySQL/MyXQL, TDS, CockroachDB, etc.).
-- Pluggable `Nebulex.Adapters.Ecto.Codec` behaviour and default binary-aware,
+- Pluggable `Nebulex.Adapters.SQL.Codec` behaviour and default binary-aware,
   deterministic codec with optional zlib compression and `:decode_opts`.
-- Composable Ecto querying via `Nebulex.Adapters.Ecto.Query`, index-accelerated
+- Composable Ecto querying via `Nebulex.Adapters.SQL.Query`, index-accelerated
   `{:prefix, binary}` queries, `:expired` queries, and keyset-paginated lazy
   streaming (`stream/2`).
 - Built-in `:default_ttl`, `:ttl_jitter`, lazy expiration on read, and optional
-  background or external garbage collection (`Nebulex.Adapters.Ecto.GC`) with
+  background or external garbage collection (`Nebulex.Adapters.SQL.GC`) with
   optional `:max_size` LRU-by-`touched_at` eviction.
-- Versioned migration helper `Nebulex.Adapters.Ecto.Migration`.
+- Versioned migration helper `Nebulex.Adapters.SQL.Migration`.

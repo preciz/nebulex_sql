@@ -1,6 +1,6 @@
-defmodule Nebulex.Adapters.Ecto.GC do
+defmodule Nebulex.Adapters.SQL.GC do
   @moduledoc """
-  Garbage collection process for `Nebulex.Adapters.Ecto`.
+  Garbage collection process for `Nebulex.Adapters.SQL`.
 
   Always runs as the cache's supervised child process. When `:gc_interval` is
   configured, periodically sweeps expired rows and enforces `:max_size` (if set).
@@ -56,7 +56,7 @@ defmodule Nebulex.Adapters.Ecto.GC do
     rescue
       error ->
         Logger.warning(
-          "Nebulex.Adapters.Ecto.GC sweep failed for #{inspect(meta.table)}: #{Exception.message(error)}"
+          "Nebulex.Adapters.SQL.GC sweep failed for #{inspect(meta.table)}: #{Exception.message(error)}"
         )
     end
 

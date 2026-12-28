@@ -1,9 +1,9 @@
-defmodule Nebulex.Adapters.Ecto.PropertyTest do
+defmodule Nebulex.Adapters.SQL.PropertyTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
-  alias Nebulex.Adapters.Ecto.Codec.Default
-  alias NebulexEcto.Test.{SQLiteCache, SQLiteRepo}
+  alias Nebulex.Adapters.SQL.Codec.Default
+  alias NebulexSQL.Test.{SQLiteCache, SQLiteRepo}
 
   defp arbitrary_term do
     term()

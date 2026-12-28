@@ -1,4 +1,4 @@
-defmodule NebulexEcto.Test.CacheTestSuite do
+defmodule NebulexSQL.Test.CacheTestSuite do
   @moduledoc """
   Shared Nebulex 3.1 contract test suite executed against Postgres, SQLite,
   and Generic dialects.
@@ -13,8 +13,8 @@ defmodule NebulexEcto.Test.CacheTestSuite do
 
       import Ecto.Query
 
-      alias Nebulex.Adapters.Ecto.{Entry, GC}
-      alias Nebulex.Adapters.Ecto.Query, as: CacheQuery
+      alias Nebulex.Adapters.SQL.{Entry, GC}
+      alias Nebulex.Adapters.SQL.Query, as: CacheQuery
 
       @cache unquote(cache)
       @repo unquote(repo)
@@ -340,7 +340,7 @@ defmodule NebulexEcto.Test.CacheTestSuite do
           assert {:ok, :other} = @cache.fetch("user_other/1")
         end
 
-        test "composable custom %Ecto.Query{} via Nebulex.Adapters.Ecto.Query" do
+        test "composable custom %Ecto.Query{} via Nebulex.Adapters.SQL.Query" do
           assert :ok =
                    @cache.put_all([
                      {"hist/001", %{seq: 1}},

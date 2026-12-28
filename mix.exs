@@ -1,12 +1,12 @@
-defmodule NebulexEcto.MixProject do
+defmodule NebulexSQL.MixProject do
   use Mix.Project
 
   @version "0.1.0"
-  @source_url "https://github.com/preciz/nebulex_ecto"
+  @source_url "https://github.com/preciz/nebulex_sql"
 
   def project do
     [
-      app: :nebulex_ecto,
+      app: :nebulex_sql,
       version: @version,
       elixir: "~> 1.18",
       elixirc_paths: elixirc_paths(Mix.env()),
@@ -17,11 +17,11 @@ defmodule NebulexEcto.MixProject do
       docs: docs(),
       test_coverage: [
         threshold: 90,
-        ignore_modules: [~r/^NebulexEcto\.Test\./]
+        ignore_modules: [~r/^NebulexSQL\.Test\./]
       ],
-      name: "NebulexEcto",
+      name: "NebulexSQL",
       description:
-        "A fast, general-purpose Ecto cache adapter for Nebulex 3 supporting PostgreSQL, SQLite, and other Ecto SQL adapters.",
+        "A fast, general-purpose SQL cache adapter for Nebulex 3 (via Ecto) supporting PostgreSQL, SQLite, and other Ecto SQL adapters.",
       source_url: @source_url,
       homepage_url: @source_url
     ]
@@ -72,7 +72,7 @@ defmodule NebulexEcto.MixProject do
 
   defp package do
     [
-      name: "nebulex_ecto",
+      name: "nebulex_sql",
       licenses: ["MIT"],
       files: ~w(lib .formatter.exs mix.exs README.md LICENSE CHANGELOG.md),
       links: %{
@@ -94,21 +94,21 @@ defmodule NebulexEcto.MixProject do
       ],
       groups_for_modules: [
         Adapter: [
-          Nebulex.Adapters.Ecto,
-          Nebulex.Adapters.Ecto.Entry
+          Nebulex.Adapters.SQL,
+          Nebulex.Adapters.SQL.Entry
         ],
         "Query & Migration": [
-          Nebulex.Adapters.Ecto.Query,
-          Nebulex.Adapters.Ecto.Migration,
-          Nebulex.Adapters.Ecto.GC
+          Nebulex.Adapters.SQL.Query,
+          Nebulex.Adapters.SQL.Migration,
+          Nebulex.Adapters.SQL.GC
         ],
         Extensibility: [
-          Nebulex.Adapters.Ecto.Codec,
-          Nebulex.Adapters.Ecto.Codec.Default,
-          Nebulex.Adapters.Ecto.Dialect,
-          Nebulex.Adapters.Ecto.Dialect.Postgres,
-          Nebulex.Adapters.Ecto.Dialect.SQLite,
-          Nebulex.Adapters.Ecto.Dialect.Generic
+          Nebulex.Adapters.SQL.Codec,
+          Nebulex.Adapters.SQL.Codec.Default,
+          Nebulex.Adapters.SQL.Dialect,
+          Nebulex.Adapters.SQL.Dialect.Postgres,
+          Nebulex.Adapters.SQL.Dialect.SQLite,
+          Nebulex.Adapters.SQL.Dialect.Generic
         ]
       ]
     ]

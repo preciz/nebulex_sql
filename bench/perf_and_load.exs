@@ -1,4 +1,4 @@
-# Benchmarks, EXPLAIN plan checks, and concurrency load tests for Nebulex.Adapters.Ecto.
+# Benchmarks, EXPLAIN plan checks, and concurrency load tests for Nebulex.Adapters.SQL.
 #
 # Run with:
 #   mix run bench/perf_and_load.exs
@@ -6,25 +6,25 @@
 Logger.configure(level: :warning)
 
 defmodule Bench.PostgresRepo do
-  use Ecto.Repo, otp_app: :nebulex_ecto, adapter: Ecto.Adapters.Postgres
+  use Ecto.Repo, otp_app: :nebulex_sql, adapter: Ecto.Adapters.Postgres
 end
 
 defmodule Bench.SQLiteRepo do
-  use Ecto.Repo, otp_app: :nebulex_ecto, adapter: Ecto.Adapters.SQLite3
+  use Ecto.Repo, otp_app: :nebulex_sql, adapter: Ecto.Adapters.SQLite3
 end
 
 defmodule Bench.PostgresCache do
-  use Nebulex.Cache, otp_app: :nebulex_ecto, adapter: Nebulex.Adapters.Ecto
+  use Nebulex.Cache, otp_app: :nebulex_sql, adapter: Nebulex.Adapters.SQL
 end
 
 defmodule Bench.SQLiteCache do
-  use Nebulex.Cache, otp_app: :nebulex_ecto, adapter: Nebulex.Adapters.Ecto
+  use Nebulex.Cache, otp_app: :nebulex_sql, adapter: Nebulex.Adapters.SQL
 end
 
 defmodule Bench.CreateTable do
   use Ecto.Migration
-  def up, do: Nebulex.Adapters.Ecto.Migration.up(table: "bench_cache")
-  def down, do: Nebulex.Adapters.Ecto.Migration.down(table: "bench_cache")
+  def up, do: Nebulex.Adapters.SQL.Migration.up(table: "bench_cache")
+  def down, do: Nebulex.Adapters.SQL.Migration.down(table: "bench_cache")
 end
 
 File.mkdir_p!("tmp")
@@ -33,16 +33,16 @@ File.rm_rf!(sqlite_path)
 File.rm_rf!(sqlite_path <> "-wal")
 File.rm_rf!(sqlite_path <> "-shm")
 
-Application.put_env(:nebulex_ecto, Bench.PostgresRepo,
+Application.put_env(:nebulex_sql, Bench.PostgresRepo,
   username: System.get_env("PGUSER", "postgres"),
   password: System.get_env("PGPASSWORD", ""),
   hostname: System.get_env("PGHOST", "localhost"),
-  database: System.get_env("PGDATABASE", "nebulex_ecto_test"),
+  database: System.get_env("PGDATABASE", "nebulex_sql_test"),
   pool_size: 32,
   log: false
 )
 
-Application.put_env(:nebulex_ecto, Bench.SQLiteRepo,
+Application.put_env(:nebulex_sql, Bench.SQLiteRepo,
   database: sqlite_path,
   pool_size: 8,
   journal_mode: :wal,
@@ -107,7 +107,7 @@ Bench.PostgresRepo.query!("ANALYZE bench_cache")
 Bench.SQLiteRepo.query!("ANALYZE bench_cache")
 
 IO.puts("\n=== Query Plan Verification (10,000 rows) ===")
-{low, high} = Nebulex.Adapters.Ecto.Codec.Default.prefix_bounds("hot/", [])
+{low, high} = Nebulex.Adapters.SQL.Codec.Default.prefix_bounds("hot/", [])
 now = Nebulex.Time.now()
 
 pg_plans = [

@@ -5,7 +5,7 @@ File.rm_rf!(Path.expand("../tmp/test.db-shm", __DIR__))
 
 ExUnit.start()
 
-alias NebulexEcto.Test.{
+alias NebulexSQL.Test.{
   CompressedPostgresCache,
   CreateCacheMigration,
   CreatePrefixedCacheMigration,

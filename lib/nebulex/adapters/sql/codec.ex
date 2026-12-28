@@ -1,8 +1,8 @@
-defmodule Nebulex.Adapters.Ecto.Codec do
+defmodule Nebulex.Adapters.SQL.Codec do
   @moduledoc """
   Behaviour for encoding and decoding cache keys and values stored in Ecto.
 
-  The default implementation is `Nebulex.Adapters.Ecto.Codec.Default`.
+  The default implementation is `Nebulex.Adapters.SQL.Codec.Default`.
   Implement this behaviour to customize wire representation (for example,
   human-readable string keys, JSON values, encryption, or custom compression).
   """
@@ -38,9 +38,9 @@ defmodule Nebulex.Adapters.Ecto.Codec do
   @optional_callbacks [prefix_bounds: 2]
 end
 
-defmodule Nebulex.Adapters.Ecto.Codec.Default do
+defmodule Nebulex.Adapters.SQL.Codec.Default do
   @moduledoc """
-  Default key/value codec for `Nebulex.Adapters.Ecto`.
+  Default key/value codec for `Nebulex.Adapters.SQL`.
 
   ## Wire format
 
@@ -68,7 +68,7 @@ defmodule Nebulex.Adapters.Ecto.Codec.Default do
       decoding ETF keys and values (e.g., `[:safe]`). Defaults to `[]`.
   """
 
-  @behaviour Nebulex.Adapters.Ecto.Codec
+  @behaviour Nebulex.Adapters.SQL.Codec
 
   import Bitwise
 

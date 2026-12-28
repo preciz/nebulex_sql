@@ -1,7 +1,7 @@
-defmodule Nebulex.Adapters.Ecto.DeclarativeAndSandboxTest do
+defmodule Nebulex.Adapters.SQL.DeclarativeAndSandboxTest do
   use ExUnit.Case, async: true
 
-  alias NebulexEcto.Test.{PostgresCache, PostgresRepo}
+  alias NebulexSQL.Test.{PostgresCache, PostgresRepo}
 
   defmodule CachedService do
     use Nebulex.Caching, cache: PostgresCache

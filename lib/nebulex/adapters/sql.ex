@@ -1,11 +1,11 @@
-defmodule Nebulex.Adapters.Ecto do
+defmodule Nebulex.Adapters.SQL do
   @moduledoc """
-  A fast, general-purpose Ecto adapter for Nebulex 3.
+  A fast, general-purpose SQL cache adapter for Nebulex 3 (backed by Ecto).
 
   Supports **PostgreSQL**, **SQLite (`ecto_sqlite3`)**, and any other Ecto SQL
-  adapter via an extensible dialect system (`Nebulex.Adapters.Ecto.Dialect`),
-  pluggable key/value serialization (`Nebulex.Adapters.Ecto.Codec`), and
-  composable Ecto queries (`Nebulex.Adapters.Ecto.Query`).
+  adapter via an extensible dialect system (`Nebulex.Adapters.SQL.Dialect`),
+  pluggable key/value serialization (`Nebulex.Adapters.SQL.Codec`), and
+  composable Ecto queries (`Nebulex.Adapters.SQL.Query`).
 
   ## Features
 
@@ -24,25 +24,25 @@ defmodule Nebulex.Adapters.Ecto do
       read, and optional background or external GC sweeps.
     * **Rich Querying**: Supports `{:in, keys}`, `nil` (all alive), `:expired`,
       index-accelerated `{:prefix, binary}`, and arbitrary `%Ecto.Query{}`
-      values via `Nebulex.Adapters.Ecto.Query`, plus keyset-paginated lazy
+      values via `Nebulex.Adapters.SQL.Query`, plus keyset-paginated lazy
       streaming (`stream/2`).
     * **Ecto SQL Sandbox friendly**: Automatically participates in Ecto test
       sandboxes for fast, `async: true` isolated tests.
 
   ## Configuration Options
 
-  #{Nebulex.Adapters.Ecto.Options.start_options_docs()}
+  #{Nebulex.Adapters.SQL.Options.start_options_docs()}
 
   ## Usage
 
-  1. Create a migration using `Nebulex.Adapters.Ecto.Migration`:
+  1. Create a migration using `Nebulex.Adapters.SQL.Migration`:
 
       ```elixir
       defmodule MyApp.Repo.Migrations.CreateNebulexCache do
         use Ecto.Migration
 
-        def up, do: Nebulex.Adapters.Ecto.Migration.up()
-        def down, do: Nebulex.Adapters.Ecto.Migration.down()
+        def up, do: Nebulex.Adapters.SQL.Migration.up()
+        def down, do: Nebulex.Adapters.SQL.Migration.down()
       end
       ```
 
@@ -52,7 +52,7 @@ defmodule Nebulex.Adapters.Ecto do
       defmodule MyApp.Cache do
         use Nebulex.Cache,
           otp_app: :my_app,
-          adapter: Nebulex.Adapters.Ecto
+          adapter: Nebulex.Adapters.SQL
       end
       ```
 
@@ -78,7 +78,7 @@ defmodule Nebulex.Adapters.Ecto do
       using a B-tree index range scan. (When used with `delete_all`, deletes all
       rows matching the prefix including expired rows.)
     * `query: %Ecto.Query{}` - Runs a custom Ecto query (see
-      `Nebulex.Adapters.Ecto.Query`).
+      `Nebulex.Adapters.SQL.Query`).
   """
 
   @behaviour Nebulex.Adapter
@@ -97,7 +97,7 @@ defmodule Nebulex.Adapters.Ecto do
 
   alias Nebulex.Adapters.Common.Info
   alias Nebulex.Adapters.Common.Info.Stats
-  alias Nebulex.Adapters.Ecto.{Dialect, Entry, GC, Options, Query}
+  alias Nebulex.Adapters.SQL.{Dialect, Entry, GC, Options, Query}
   alias Nebulex.Time
 
   @compile {:inline,
@@ -403,7 +403,7 @@ defmodule Nebulex.Adapters.Ecto do
 
   # When entries is a map with the default codec, keys are already unique so we
   # skip the intermediate deduplication map allocation.
-  defp encode_entries(%{} = entries, Nebulex.Adapters.Ecto.Codec.Default = codec, opts, exp, now) do
+  defp encode_entries(%{} = entries, Nebulex.Adapters.SQL.Codec.Default = codec, opts, exp, now) do
     Enum.map(entries, fn {k, v} ->
       %{
         key: codec.encode_key(k, opts),
@@ -1239,7 +1239,7 @@ defmodule Nebulex.Adapters.Ecto do
 
         meta.on_busy == :drop and kind in [:write, :delete] ->
           Logger.warning(
-            "Nebulex.Adapters.Ecto #{kind} dropped on #{inspect(meta.table)}, database stayed busy"
+            "Nebulex.Adapters.SQL #{kind} dropped on #{inspect(meta.table)}, database stayed busy"
           )
 
           if kind == :delete, do: :ok, else: {:ok, false}

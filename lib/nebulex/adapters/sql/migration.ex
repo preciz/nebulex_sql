@@ -1,6 +1,6 @@
-defmodule Nebulex.Adapters.Ecto.Migration do
+defmodule Nebulex.Adapters.SQL.Migration do
   @moduledoc """
-  Migration helper for creating and dropping the `Nebulex.Adapters.Ecto` cache table.
+  Migration helper for creating and dropping the `Nebulex.Adapters.SQL` cache table.
 
   ## Usage
 
@@ -8,11 +8,11 @@ defmodule Nebulex.Adapters.Ecto.Migration do
         use Ecto.Migration
 
         def up do
-          Nebulex.Adapters.Ecto.Migration.up()
+          Nebulex.Adapters.SQL.Migration.up()
         end
 
         def down do
-          Nebulex.Adapters.Ecto.Migration.down()
+          Nebulex.Adapters.SQL.Migration.down()
         end
       end
 

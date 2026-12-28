@@ -1,7 +1,7 @@
-defmodule Nebulex.Adapters.Ecto.CodecTest do
+defmodule Nebulex.Adapters.SQL.CodecTest do
   use ExUnit.Case, async: true
 
-  alias Nebulex.Adapters.Ecto.Codec.Default
+  alias Nebulex.Adapters.SQL.Codec.Default
 
   test "encodes and decodes binaries and terms losslessly" do
     for val <- [

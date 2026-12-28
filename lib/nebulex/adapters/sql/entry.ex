@@ -1,4 +1,4 @@
-defmodule Nebulex.Adapters.Ecto.Entry do
+defmodule Nebulex.Adapters.SQL.Entry do
   @moduledoc """
   Represents a stored cache entry returned when `select: :entry` is passed to
   `c:Nebulex.Cache.get_all/2` or `c:Nebulex.Cache.stream/2`.

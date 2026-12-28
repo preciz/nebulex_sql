@@ -1,13 +1,13 @@
-defmodule Nebulex.Adapters.Ecto.Dialect do
+defmodule Nebulex.Adapters.SQL.Dialect do
   @moduledoc """
-  Database dialect behaviour for `Nebulex.Adapters.Ecto`.
+  Database dialect behaviour for `Nebulex.Adapters.SQL`.
 
   Automatically selected from `repo.__adapter__/0`:
 
-    * `Ecto.Adapters.Postgres` -> `Nebulex.Adapters.Ecto.Dialect.Postgres`
-    * `Ecto.Adapters.SQLite3` -> `Nebulex.Adapters.Ecto.Dialect.SQLite`
+    * `Ecto.Adapters.Postgres` -> `Nebulex.Adapters.SQL.Dialect.Postgres`
+    * `Ecto.Adapters.SQLite3` -> `Nebulex.Adapters.SQL.Dialect.SQLite`
     * Any other Ecto SQL adapter (MyXQL, TDS, CockroachDB, etc.) ->
-      `Nebulex.Adapters.Ecto.Dialect.Generic`
+      `Nebulex.Adapters.SQL.Dialect.Generic`
 
   You can also pass a custom `:dialect` module in cache configuration to add
   tailored SQL optimizations for any other Ecto adapter.
@@ -81,12 +81,12 @@ defmodule Nebulex.Adapters.Ecto.Dialect do
   end
 end
 
-defmodule Nebulex.Adapters.Ecto.Dialect.Postgres do
+defmodule Nebulex.Adapters.SQL.Dialect.Postgres do
   @moduledoc """
-  PostgreSQL dialect for `Nebulex.Adapters.Ecto`.
+  PostgreSQL dialect for `Nebulex.Adapters.SQL`.
   """
 
-  @behaviour Nebulex.Adapters.Ecto.Dialect
+  @behaviour Nebulex.Adapters.SQL.Dialect
 
   import Ecto.Query
 
@@ -131,9 +131,9 @@ defmodule Nebulex.Adapters.Ecto.Dialect.Postgres do
   end
 end
 
-defmodule Nebulex.Adapters.Ecto.Dialect.SQLite do
+defmodule Nebulex.Adapters.SQL.Dialect.SQLite do
   @moduledoc """
-  SQLite (`ecto_sqlite3` / `exqlite`) dialect for `Nebulex.Adapters.Ecto`.
+  SQLite (`ecto_sqlite3` / `exqlite`) dialect for `Nebulex.Adapters.SQL`.
 
   Uses `BEGIN IMMEDIATE` for read-modify-write transactions so SQLite's native
   `busy_timeout` handles writer serialization instead of immediately failing
@@ -141,7 +141,7 @@ defmodule Nebulex.Adapters.Ecto.Dialect.SQLite do
   retries for any remaining lock contention.
   """
 
-  @behaviour Nebulex.Adapters.Ecto.Dialect
+  @behaviour Nebulex.Adapters.SQL.Dialect
 
   import Ecto.Query
 
@@ -193,13 +193,13 @@ defmodule Nebulex.Adapters.Ecto.Dialect.SQLite do
   end
 end
 
-defmodule Nebulex.Adapters.Ecto.Dialect.Generic do
+defmodule Nebulex.Adapters.SQL.Dialect.Generic do
   @moduledoc """
   Portable Ecto SQL dialect for adapters without PostgreSQL/SQLite-specific
   extensions (e.g., MySQL/MyXQL, MariaDB, TDS, CockroachDB).
   """
 
-  @behaviour Nebulex.Adapters.Ecto.Dialect
+  @behaviour Nebulex.Adapters.SQL.Dialect
 
   import Ecto.Query
 

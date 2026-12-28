@@ -1,7 +1,7 @@
-defmodule Nebulex.Adapters.Ecto.Options do
+defmodule Nebulex.Adapters.SQL.Options do
   @moduledoc false
 
-  alias Nebulex.Adapters.Ecto.Codec
+  alias Nebulex.Adapters.SQL.Codec
 
   start_opts = [
     repo: [
@@ -32,7 +32,7 @@ defmodule Nebulex.Adapters.Ecto.Options do
       required: false,
       default: nil,
       doc: """
-      Optional dialect module implementing `Nebulex.Adapters.Ecto.Dialect`.
+      Optional dialect module implementing `Nebulex.Adapters.SQL.Dialect`.
       Auto-detected from `repo.__adapter__/0` when `nil`.
       """
     ],
@@ -41,8 +41,8 @@ defmodule Nebulex.Adapters.Ecto.Options do
       required: false,
       default: Codec.Default,
       doc: """
-      Codec module implementing `Nebulex.Adapters.Ecto.Codec` for encoding and
-      decoding keys and values. Defaults to `Nebulex.Adapters.Ecto.Codec.Default`.
+      Codec module implementing `Nebulex.Adapters.SQL.Codec` for encoding and
+      decoding keys and values. Defaults to `Nebulex.Adapters.SQL.Codec.Default`.
       """
     ],
     codec_opts: [

@@ -1,20 +1,20 @@
-defmodule Nebulex.Adapters.Ecto.LifecycleAndOptionsTest do
+defmodule Nebulex.Adapters.SQL.LifecycleAndOptionsTest do
   use ExUnit.Case, async: false
 
   import Ecto.Query
 
-  alias Nebulex.Adapters.Ecto.{Dialect, GC, Options}
-  alias Nebulex.Adapters.Ecto.Query, as: CacheQuery
-  alias NebulexEcto.Test.{PostgresCache, PostgresRepo, PrefixedPostgresCache, SQLiteRepo}
+  alias Nebulex.Adapters.SQL.{Dialect, GC, Options}
+  alias Nebulex.Adapters.SQL.Query, as: CacheQuery
+  alias NebulexSQL.Test.{PostgresCache, PostgresRepo, PrefixedPostgresCache, SQLiteRepo}
 
   defmodule ScratchMigration do
     use Ecto.Migration
-    def up, do: Nebulex.Adapters.Ecto.Migration.up(table: "scratch_cache_test")
-    def down, do: Nebulex.Adapters.Ecto.Migration.down(table: "scratch_cache_test")
+    def up, do: Nebulex.Adapters.SQL.Migration.up(table: "scratch_cache_test")
+    def down, do: Nebulex.Adapters.SQL.Migration.down(table: "scratch_cache_test")
   end
 
   defmodule NoPrefixCodec do
-    @behaviour Nebulex.Adapters.Ecto.Codec
+    @behaviour Nebulex.Adapters.SQL.Codec
 
     @impl true
     def encode_key(k, _opts), do: :erlang.term_to_binary(k, [:deterministic])
@@ -28,8 +28,8 @@ defmodule Nebulex.Adapters.Ecto.LifecycleAndOptionsTest do
 
   defmodule DynamicTestCache do
     use Nebulex.Cache,
-      otp_app: :nebulex_ecto,
-      adapter: Nebulex.Adapters.Ecto
+      otp_app: :nebulex_sql,
+      adapter: Nebulex.Adapters.SQL
   end
 
   describe "Migration up/down round-trip" do
