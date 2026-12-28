@@ -104,6 +104,22 @@ defmodule Nebulex.Adapters.SQL.LifecycleAndOptionsTest do
         )
       end
 
+      assert_raise NimbleOptions.ValidationError, fn ->
+        Options.validate_start_opts!(
+          repo: PostgresRepo,
+          codec:
+            {Nebulex.Adapters.SQL.Codec.Default,
+             decode_fun: &:erlang.binary_to_term/1, decode_opts: [:safe]}
+        )
+      end
+
+      assert_raise NimbleOptions.ValidationError, fn ->
+        Options.validate_start_opts!(
+          repo: PostgresRepo,
+          codec: {Nebulex.Adapters.SQL.Codec.Default, decode_fun: :not_a_fun}
+        )
+      end
+
       assert is_binary(Options.start_options_docs())
     end
 
@@ -222,6 +238,42 @@ defmodule Nebulex.Adapters.SQL.LifecycleAndOptionsTest do
       assert_raise Nebulex.QueryError, ~r/does not implement prefix_bounds/, fn ->
         DynamicTestCache.get_all(query: {:prefix, "a/"})
       end
+    end
+
+    test "Codec.Default supports custom :decode_fun end-to-end" do
+      parent = self()
+
+      decode_fun = fn bin ->
+        send(parent, :custom_decode_called)
+        :erlang.binary_to_term(bin, [:safe])
+      end
+
+      pid =
+        start_supervised!(
+          {DynamicTestCache,
+           name: nil,
+           repo: PostgresRepo,
+           table: "nebulex_cache",
+           codec: {Nebulex.Adapters.SQL.Codec.Default, decode_fun: decode_fun},
+           repo_opts: [log: false]}
+        )
+
+      DynamicTestCache.put_dynamic_cache(pid)
+
+      assert :ok = DynamicTestCache.put({:term_key, 1}, %{hello: :world})
+      assert {:ok, %{hello: :world}} = DynamicTestCache.fetch({:term_key, 1})
+      assert_received :custom_decode_called
+
+      # Raw binary key and raw binary value bypass :decode_fun
+      assert :ok = DynamicTestCache.put("bin/key", "raw-bytes")
+      assert {:ok, "raw-bytes"} = DynamicTestCache.fetch("bin/key")
+      refute_received :custom_decode_called
+
+      # Prefix scan still works with :decode_fun
+      assert {:ok, [{"bin/key", "raw-bytes"}]} =
+               DynamicTestCache.get_all(query: {:prefix, "bin/"})
+
+      refute_received :custom_decode_called
     end
 
     test "Query helpers (expired, prefix with opts, offset streaming without limit)" do

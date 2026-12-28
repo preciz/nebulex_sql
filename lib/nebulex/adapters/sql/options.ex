@@ -45,7 +45,9 @@ defmodule Nebulex.Adapters.SQL.Options do
       Codec module or `{module, opts}` tuple implementing
       `Nebulex.Adapters.SQL.Codec` for serializing keys and values. Defaults to
       `Nebulex.Adapters.SQL.Codec.Default`. For the default codec, supports
-      `decode_opts:` (for example, `{Nebulex.Adapters.SQL.Codec.Default, decode_opts: [:safe]}`).
+      `:decode_opts` (for example, `{Nebulex.Adapters.SQL.Codec.Default, decode_opts: [:safe]}`)
+      or `:decode_fun` (a 1-arity function or `{module, function}` tuple, such
+      as `{Nebulex.Adapters.SQL.Codec.Default, decode_fun: &Plug.Crypto.non_executable_binary_to_term/1}`).
       """
     ],
     compression: [

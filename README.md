@@ -38,7 +38,8 @@ all behind the standard `Nebulex.Cache` and `Nebulex.Caching` APIs, with full
 - **Fast, pluggable serialization & compression**:
   - `Nebulex.Adapters.SQL.Codec.Default` passes raw binaries through without
     ETF wrapping, encodes map/struct keys deterministically, and supports
-    `:decode_opts` (e.g., `[:safe]`).
+    `:decode_opts` (e.g., `[:safe]`) or custom `:decode_fun` (e.g.,
+    `&Plug.Crypto.non_executable_binary_to_term/1`).
   - Orthogonal `Nebulex.Adapters.SQL.Compressor` layer with built-in **Zstd**
     (Erlang/OTP 28+ `:zstd`) and **Zlib** (`:zlib`), `compression: true`
     auto-selection, configurable `:min_size` threshold and `:level`, automatic

@@ -18,6 +18,7 @@ defmodule Nebulex.Adapters.SQL.Codec do
 
       # Default codec with options
       codec: {Nebulex.Adapters.SQL.Codec.Default, decode_opts: [:safe]}
+      codec: {Nebulex.Adapters.SQL.Codec.Default, decode_fun: &Plug.Crypto.non_executable_binary_to_term/1}
 
       # Custom codec
       codec: MyApp.JsonCodec
@@ -171,6 +172,14 @@ defmodule Nebulex.Adapters.SQL.Codec.Default do
 
     * `:decode_opts` - Options passed to `:erlang.binary_to_term/2` when
       decoding ETF keys and values (for example, `[:safe]`). Defaults to `[]`.
+      Cannot be combined with `:decode_fun`.
+    * `:decode_fun` - A 1-arity function (`(binary() -> term())`) or
+      `{module, function}` tuple (exported with arity 1) used instead of
+      `:erlang.binary_to_term/1` to decode ETF keys and values (for example,
+      `&Plug.Crypto.non_executable_binary_to_term/1` or
+      `{Plug.Crypto, :non_executable_binary_to_term}`). Raw binaries
+      (`<<?b, ...>>`) still bypass term decoding. Cannot be combined with
+      non-empty `:decode_opts`.
   """
 
   @behaviour Nebulex.Adapters.SQL.Codec
@@ -179,24 +188,67 @@ defmodule Nebulex.Adapters.SQL.Codec.Default do
 
   @bin_tag ?b
   @term_tag ?t
+  @allowed_keys [:decode_opts, :decode_fun]
 
   @compile {:inline, encode_key: 2, decode_key: 2, encode_value: 2, decode_value: 2}
 
   @impl true
   def init(opts) do
-    case Keyword.keys(opts) -- [:decode_opts] do
+    case Keyword.keys(opts) -- @allowed_keys do
       [] ->
-        case Keyword.get(opts, :decode_opts, []) do
-          decode_opts when is_list(decode_opts) ->
-            {:ok, decode_opts}
-
-          other ->
-            {:error, "expected :decode_opts to be a list, got: #{inspect(other)}"}
-        end
+        validate_decode_config(
+          Keyword.fetch(opts, :decode_fun),
+          Keyword.fetch(opts, :decode_opts)
+        )
 
       unknown ->
         {:error, "unknown Codec.Default options: #{inspect(unknown)}"}
     end
+  end
+
+  defp validate_decode_config(:error, :error), do: {:ok, []}
+
+  defp validate_decode_config(:error, {:ok, decode_opts}) when is_list(decode_opts) do
+    {:ok, decode_opts}
+  end
+
+  defp validate_decode_config(:error, {:ok, other}) do
+    {:error, "expected :decode_opts to be a list, got: #{inspect(other)}"}
+  end
+
+  defp validate_decode_config({:ok, _fun}, {:ok, [_ | _]}) do
+    {:error,
+     "cannot specify both :decode_fun and non-empty :decode_opts; " <>
+       ":decode_opts is ignored when :decode_fun is set"}
+  end
+
+  defp validate_decode_config({:ok, fun}, {:ok, []}) do
+    validate_decode_fun(fun)
+  end
+
+  defp validate_decode_config({:ok, _fun}, {:ok, other}) do
+    {:error, "expected :decode_opts to be a list, got: #{inspect(other)}"}
+  end
+
+  defp validate_decode_config({:ok, fun}, :error) do
+    validate_decode_fun(fun)
+  end
+
+  defp validate_decode_fun(fun) when is_function(fun, 1), do: {:ok, fun}
+
+  defp validate_decode_fun({mod, fun}) when is_atom(mod) and is_atom(fun) do
+    if Code.ensure_loaded?(mod) and function_exported?(mod, fun, 1) do
+      {:ok, Function.capture(mod, fun, 1)}
+    else
+      {:error,
+       "expected :decode_fun {#{inspect(mod)}, #{inspect(fun)}} to be an exported 1-arity function"}
+    end
+  end
+
+  defp validate_decode_fun(other) do
+    {:error,
+     "expected :decode_fun to be a 1-arity function or {module, function} tuple, " <>
+       "got: #{inspect(other)}"}
   end
 
   @impl true
@@ -238,6 +290,7 @@ defmodule Nebulex.Adapters.SQL.Codec.Default do
   end
 
   defp decode_term(bin, []), do: :erlang.binary_to_term(bin)
+  defp decode_term(bin, fun) when is_function(fun, 1), do: fun.(bin)
   defp decode_term(bin, decode_opts), do: :erlang.binary_to_term(bin, decode_opts)
 
   # Computes the smallest binary strictly greater than every binary sharing `prefix`.
