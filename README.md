@@ -1,8 +1,6 @@
 # NebulexSQL
 
-[![Hex.pm](https://img.shields.io/hexpm/v/nebulex_sql.svg)](https://hex.pm/packages/nebulex_sql)
-[![HexDocs](https://img.shields.io/badge/docs-hexdocs-blue.svg)](https://hexdocs.pm/nebulex_sql)
-[![License](https://img.shields.io/hexpm/l/nebulex_sql.svg)](https://github.com/preciz/nebulex_sql/blob/main/LICENSE)
+[![CI](https://github.com/preciz/nebulex_sql/actions/workflows/ci.yml/badge.svg)](https://github.com/preciz/nebulex_sql/actions/workflows/ci.yml)
 
 A fast, general-purpose **SQL** cache adapter for **Nebulex 3** (backed by Ecto),
 supporting **PostgreSQL**, **SQLite (`ecto_sqlite3`)**, and any other Ecto SQL
