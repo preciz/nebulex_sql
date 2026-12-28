@@ -13,7 +13,7 @@ defmodule Nebulex.Adapters.SQL.Query do
         MyCache
         |> CacheQuery.base()
         |> CacheQuery.alive()
-        |> CacheQuery.prefix("manual-ingestion/")
+        |> CacheQuery.prefix("history/")
         |> order_by([c], desc: c.key)
         |> limit(20)
 
