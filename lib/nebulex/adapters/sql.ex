@@ -669,7 +669,7 @@ defmodule Nebulex.Adapters.SQL do
     effective_ttl = resolve_ttl(meta, ttl, opts)
     exp = expires_at(now, effective_ttl)
 
-    with_retry(meta, :write, fn ->
+    with_retry(meta, :read_write, fn ->
       {:ok, outcome} =
         repo.transaction(
           fn ->
@@ -874,7 +874,7 @@ defmodule Nebulex.Adapters.SQL do
       |> Enum.uniq()
       |> Enum.map(&codec.encode_key(&1, codec_state))
 
-    retry_kind = if op == :delete_all, do: :delete, else: :read
+    retry_kind = if op == :delete_all, do: :delete_all, else: :read
 
     with_retry(meta, retry_kind, fn ->
       case op do
@@ -930,7 +930,7 @@ defmodule Nebulex.Adapters.SQL do
     repo_opts = build_repo_opts(meta, opts)
     now = now()
     ecto_query = build_ecto_query!(meta, op, query_spec, now)
-    retry_kind = if op == :delete_all, do: :delete, else: :read
+    retry_kind = if op == :delete_all, do: :delete_all, else: :read
 
     with_retry(meta, retry_kind, fn ->
       run_ecto_query(meta, op, ecto_query, select, repo_opts)
@@ -1280,12 +1280,16 @@ defmodule Nebulex.Adapters.SQL do
           Process.sleep(:rand.uniform(meta.busy_backoff_ms))
           do_with_retry(meta, kind, fun, attempts_left - 1)
 
-        meta.on_busy == :drop and kind in [:write, :delete] ->
+        meta.on_busy == :drop and kind in [:write, :delete, :delete_all] ->
           Logger.warning(
             "Nebulex.Adapters.SQL #{kind} dropped on #{inspect(meta.table)}, database stayed busy"
           )
 
-          if kind == :delete, do: :ok, else: {:ok, false}
+          case kind do
+            :delete -> :ok
+            :delete_all -> {:ok, 0}
+            :write -> {:ok, false}
+          end
 
         true ->
           wrap_error(Nebulex.Error, reason: e)

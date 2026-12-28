@@ -45,6 +45,10 @@ defmodule Nebulex.Adapters.SQL.SQLiteTest do
     def delete_all(_query, _opts) do
       raise RuntimeError, "Database busy"
     end
+
+    def transaction(_fun, _opts) do
+      raise RuntimeError, "Database busy"
+    end
   end
 
   defmodule DropOnBusyCache do
@@ -88,9 +92,16 @@ defmodule Nebulex.Adapters.SQL.SQLiteTest do
       DropOnBusyCache.put_dynamic_cache(pid)
       Process.put(:busy_fail_count, 10)
 
-      # put_new returns {:ok, false} instead of raising/erroring
+      # put_new returns {:ok, false}, delete returns :ok, delete_all returns {:ok, 0}
       assert {:ok, false} = DropOnBusyCache.put_new(:k, :v)
       assert :ok = DropOnBusyCache.delete(:k)
+      assert {:ok, 0} = DropOnBusyCache.delete_all()
+      assert 0 == DropOnBusyCache.delete_all!()
+      assert {:ok, 0} = DropOnBusyCache.delete_all(in: [:a, :b])
+
+      # Counter updates cannot invent an integer value and still return Nebulex.Error
+      assert {:error, %Nebulex.Error{reason: %RuntimeError{message: "Database busy"}}} =
+               DropOnBusyCache.incr(:counter, 1)
     end
 
     test "on_busy: :error returns Nebulex.Error when retries are exhausted" do

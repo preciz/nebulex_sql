@@ -145,8 +145,11 @@ defmodule Nebulex.Adapters.SQL.Options do
       doc: """
       Behavior when all `:busy_retries` are exhausted on a write:
       * `:error` (default) - returns `{:error, %Nebulex.Error{}}`.
-      * `:drop` - logs a warning and degrades gracefully (`{:ok, false}` on writes,
-        `:ok` on deletes) so cache lock contention never crashes callers.
+      * `:drop` - logs a warning and degrades gracefully (`{:ok, false}` on
+        `put`/`put_all`/`expire`/`touch`, `:ok` on `delete`, `{:ok, 0}` on
+        `delete_all`) so cache lock contention never crashes callers. Reads,
+        `take`, and counter updates (`incr`/`decr`) still return
+        `{:error, %Nebulex.Error{}}`.
       """
     ],
     repo_opts: [
