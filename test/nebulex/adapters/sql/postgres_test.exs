@@ -42,7 +42,7 @@ defmodule Nebulex.Adapters.SQL.PostgresTest do
       assert {:ok, :public_val} = PostgresCache.fetch("same_key")
     end
 
-    test "supports compressed values, :safe decode_opts, default_ttl, and cache-level ttl_jitter" do
+    test "supports compressed values (terms and large binaries), :safe decode_opts, default_ttl, and ttl_jitter" do
       payload = %{items: Enum.map(1..200, &%{id: &1, text: "repeated text #{rem(&1, 5)}"})}
       assert :ok = CompressedPostgresCache.put("big", payload)
       assert {:ok, ^payload} = CompressedPostgresCache.fetch("big")
@@ -59,7 +59,61 @@ defmodule Nebulex.Adapters.SQL.PostgresTest do
           from(c in "nebulex_cache", where: c.key == ^<<?b, "big">>, select: c.value)
         )
 
+      expected_tag = if Nebulex.Adapters.SQL.Compressor.available?(:zstd), do: 1, else: 2
+      assert <<^expected_tag, _::binary>> = raw
       assert byte_size(raw) < div(uncompressed_size, 2)
+
+      # Large compressible raw binaries (e.g. JSON/HTML) are also compressed
+      big_json = String.duplicate(~s({"name":"Ada","role":"admin"},), 100)
+      assert :ok = CompressedPostgresCache.put("big_json", big_json)
+      assert {:ok, ^big_json} = CompressedPostgresCache.fetch("big_json")
+
+      [raw_json] =
+        PostgresRepo.all(
+          from(c in "nebulex_cache", where: c.key == ^<<?b, "big_json">>, select: c.value)
+        )
+
+      assert byte_size(raw_json) < div(byte_size(big_json), 4)
+
+      # Entries written by CompressedPostgresCache can still be read by uncompressed PostgresCache
+      assert {:ok, ^payload} = PostgresCache.fetch("big")
+      assert {:ok, ^big_json} = PostgresCache.fetch("big_json")
+
+      # Per-command compression override works on both put and put_all
+      assert :ok = PostgresCache.put("override_z", payload, compression: :zlib)
+      assert {:ok, ^payload} = PostgresCache.fetch("override_z")
+
+      [raw_override] =
+        PostgresRepo.all(
+          from(c in "nebulex_cache", where: c.key == ^<<?b, "override_z">>, select: c.value)
+        )
+
+      assert <<2, _::binary>> = raw_override
+      assert byte_size(raw_override) < div(uncompressed_size, 2)
+
+      # Opting out per-write on a compressed cache stores raw tag 0
+      assert :ok = CompressedPostgresCache.put("no_comp", payload, compression: false)
+      assert {:ok, ^payload} = CompressedPostgresCache.fetch("no_comp")
+
+      [raw_uncomp] =
+        PostgresRepo.all(
+          from(c in "nebulex_cache", where: c.key == ^<<?b, "no_comp">>, select: c.value)
+        )
+
+      assert <<0, _::binary>> = raw_uncomp
+
+      # put_all also honors per-command compression override
+      assert :ok =
+               PostgresCache.put_all([{"batch_c", payload}], compression: {:zlib, level: 6})
+
+      assert {:ok, ^payload} = PostgresCache.fetch("batch_c")
+
+      [raw_batch] =
+        PostgresRepo.all(
+          from(c in "nebulex_cache", where: c.key == ^<<?b, "batch_c">>, select: c.value)
+        )
+
+      assert <<2, _::binary>> = raw_batch
     end
 
     test "concurrent incr across tasks has zero lost updates" do

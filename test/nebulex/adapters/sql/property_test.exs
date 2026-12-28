@@ -3,6 +3,7 @@ defmodule Nebulex.Adapters.SQL.PropertyTest do
   use ExUnitProperties
 
   alias Nebulex.Adapters.SQL.Codec.Default
+  alias Nebulex.Adapters.SQL.Compressor
   alias NebulexSQL.Test.{SQLiteCache, SQLiteRepo}
 
   defp arbitrary_term do
@@ -21,12 +22,23 @@ defmodule Nebulex.Adapters.SQL.PropertyTest do
     ])
   end
 
-  describe "Codec.Default properties" do
-    property "encode_key/decode_key and encode_value/decode_value round-trip for arbitrary terms" do
-      check all(val <- arbitrary_term(), compress <- member_of([false, true, 1, 6])) do
+  describe "Codec.Default & Compressor properties" do
+    property "encode/decode round-trips for arbitrary terms across compression configs" do
+      comp_opts =
+        [false, :zlib, {:zlib, level: 1, min_size: 0}] ++
+          if(Compressor.available?(:zstd),
+            do: [:zstd, {:zstd, level: 1, min_size: 0}],
+            else: []
+          )
+
+      check all(val <- arbitrary_term(), comp_opt <- member_of(comp_opts)) do
+        comp = Compressor.resolve!(comp_opt)
         assert val === val |> Default.encode_key([]) |> Default.decode_key([])
-        assert val === val |> Default.encode_value([]) |> Default.decode_value([])
-        assert val === val |> Default.encode_value(compress: compress) |> Default.decode_value([])
+
+        encoded = val |> Default.encode_value([]) |> Compressor.wrap(comp)
+        assert val === encoded |> Compressor.unwrap(comp) |> Default.decode_value([])
+        # Built-in envelopes remain decodable even when compression is disabled
+        assert val === encoded |> Compressor.unwrap(nil) |> Default.decode_value([])
       end
     end
 

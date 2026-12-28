@@ -4,7 +4,8 @@ defmodule Nebulex.Adapters.SQL do
 
   Supports **PostgreSQL**, **SQLite (`ecto_sqlite3`)**, and any other Ecto SQL
   adapter via an extensible dialect system (`Nebulex.Adapters.SQL.Dialect`),
-  pluggable key/value serialization (`Nebulex.Adapters.SQL.Codec`), and
+  pluggable key/value serialization (`Nebulex.Adapters.SQL.Codec`),
+  orthogonal value compression (`Nebulex.Adapters.SQL.Compressor`), and
   composable Ecto queries (`Nebulex.Adapters.SQL.Query`).
 
   ## Features
@@ -97,7 +98,7 @@ defmodule Nebulex.Adapters.SQL do
 
   alias Nebulex.Adapters.Common.Info
   alias Nebulex.Adapters.Common.Info.Stats
-  alias Nebulex.Adapters.SQL.{Dialect, Entry, GC, Options, Query}
+  alias Nebulex.Adapters.SQL.{Compressor, Dialect, Entry, GC, Options, Query}
   alias Nebulex.Time
 
   @compile {:inline,
@@ -107,6 +108,9 @@ defmodule Nebulex.Adapters.SQL do
             build_upsert_opts: 2,
             build_write_tx_opts: 2,
             alive_entry?: 2,
+            encode_value: 3,
+            decode_value: 2,
+            resolve_runtime_compression: 2,
             project_row: 3}
 
   ## Nebulex.Adapter
@@ -124,8 +128,8 @@ defmodule Nebulex.Adapters.SQL do
     prefix = Keyword.fetch!(validated, :prefix)
     ecto_adapter = repo.__adapter__()
     dialect = Keyword.fetch!(validated, :dialect) || Dialect.detect(repo)
-    codec = Keyword.fetch!(validated, :codec)
-    codec_opts = Keyword.fetch!(validated, :codec_opts)
+    %{module: codec, state: codec_state} = Keyword.fetch!(validated, :codec)
+    compression = Keyword.fetch!(validated, :compression)
     default_ttl = Keyword.fetch!(validated, :default_ttl)
     ttl_jitter = Keyword.fetch!(validated, :ttl_jitter)
     lazy_delete = Keyword.fetch!(validated, :lazy_delete)
@@ -163,7 +167,8 @@ defmodule Nebulex.Adapters.SQL do
       prefix: prefix,
       dialect: dialect,
       codec: codec,
-      codec_opts: codec_opts,
+      codec_state: codec_state,
+      compression: compression,
       default_ttl: default_ttl,
       ttl_jitter: ttl_jitter,
       lazy_delete: lazy_delete,
@@ -223,7 +228,8 @@ defmodule Nebulex.Adapters.SQL do
       table: meta.table,
       prefix: meta.prefix,
       dialect: meta.dialect,
-      codec: meta.codec
+      codec: meta.codec,
+      compression: meta.compression && meta.compression.module
     }
   end
 
@@ -231,11 +237,11 @@ defmodule Nebulex.Adapters.SQL do
 
   @impl true
   def fetch(
-        %{repo: repo, table: table, codec: codec, codec_opts: codec_opts} = meta,
+        %{repo: repo, table: table, codec: codec, codec_state: codec_state} = meta,
         key,
         opts
       ) do
-    encoded_key = codec.encode_key(key, codec_opts)
+    encoded_key = codec.encode_key(key, codec_state)
     repo_opts = build_repo_opts(meta, opts)
     now = now()
 
@@ -251,7 +257,7 @@ defmodule Nebulex.Adapters.SQL do
           wrap_error(Nebulex.KeyError, key: key, reason: :not_found)
 
         [{value, expires_at}] when is_nil(expires_at) or expires_at > now ->
-          {:ok, codec.decode_value(value, codec_opts)}
+          {:ok, decode_value(meta, value)}
 
         [{_value, _expires_at}] ->
           maybe_lazy_delete(meta, encoded_key, now, repo_opts)
@@ -262,7 +268,7 @@ defmodule Nebulex.Adapters.SQL do
 
   @impl true
   def put(
-        %{codec: codec, codec_opts: codec_opts} = meta,
+        %{codec: codec, codec_state: codec_state} = meta,
         key,
         value,
         on_write,
@@ -273,8 +279,8 @@ defmodule Nebulex.Adapters.SQL do
     now = now()
     effective_ttl = resolve_ttl(meta, ttl, opts)
     exp = expires_at(now, effective_ttl)
-    encoded_key = codec.encode_key(key, codec_opts)
-    encoded_value = codec.encode_value(value, codec_opts)
+    encoded_key = codec.encode_key(key, codec_state)
+    encoded_value = encode_value(meta, value, opts)
 
     with_retry(meta, :write, fn ->
       do_put(on_write, meta, encoded_key, encoded_value, exp, now, keep_ttl?, opts)
@@ -381,7 +387,7 @@ defmodule Nebulex.Adapters.SQL do
 
   @impl true
   def put_all(
-        %{codec: codec, codec_opts: codec_opts} = meta,
+        %{codec: codec, codec_state: codec_state, compression: default_comp} = meta,
         entries,
         on_write,
         ttl,
@@ -390,7 +396,8 @@ defmodule Nebulex.Adapters.SQL do
     now = now()
     effective_ttl = resolve_ttl(meta, ttl, opts)
     exp = expires_at(now, effective_ttl)
-    rows = encode_entries(entries, codec, codec_opts, exp, now)
+    comp = resolve_runtime_compression(default_comp, opts)
+    rows = encode_entries(entries, codec, codec_state, comp, exp, now)
 
     if rows == [] do
       {:ok, true}
@@ -403,36 +410,43 @@ defmodule Nebulex.Adapters.SQL do
 
   # When entries is a map with the default codec, keys are already unique so we
   # skip the intermediate deduplication map allocation.
-  defp encode_entries(%{} = entries, Nebulex.Adapters.SQL.Codec.Default = codec, opts, exp, now) do
+  defp encode_entries(
+         %{} = entries,
+         Nebulex.Adapters.SQL.Codec.Default = codec,
+         state,
+         comp,
+         exp,
+         now
+       ) do
     Enum.map(entries, fn {k, v} ->
       %{
-        key: codec.encode_key(k, opts),
-        value: codec.encode_value(v, opts),
+        key: codec.encode_key(k, state),
+        value: v |> codec.encode_value(state) |> Compressor.wrap(comp),
         expires_at: exp,
         touched_at: now
       }
     end)
   end
 
-  defp encode_entries([{k, v}], codec, opts, exp, now) do
+  defp encode_entries([{k, v}], codec, state, comp, exp, now) do
     [
       %{
-        key: codec.encode_key(k, opts),
-        value: codec.encode_value(v, opts),
+        key: codec.encode_key(k, state),
+        value: v |> codec.encode_value(state) |> Compressor.wrap(comp),
         expires_at: exp,
         touched_at: now
       }
     ]
   end
 
-  defp encode_entries(entries, codec, opts, exp, now) do
+  defp encode_entries(entries, codec, state, comp, exp, now) do
     entries
     |> Enum.reduce(%{}, fn {k, v}, acc ->
-      encoded_key = codec.encode_key(k, opts)
+      encoded_key = codec.encode_key(k, state)
 
       Map.put(acc, encoded_key, %{
         key: encoded_key,
-        value: codec.encode_value(v, opts),
+        value: v |> codec.encode_value(state) |> Compressor.wrap(comp),
         expires_at: exp,
         touched_at: now
       })
@@ -554,8 +568,12 @@ defmodule Nebulex.Adapters.SQL do
   end
 
   @impl true
-  def delete(%{repo: repo, table: table, codec: codec, codec_opts: codec_opts} = meta, key, opts) do
-    encoded_key = codec.encode_key(key, codec_opts)
+  def delete(
+        %{repo: repo, table: table, codec: codec, codec_state: codec_state} = meta,
+        key,
+        opts
+      ) do
+    encoded_key = codec.encode_key(key, codec_state)
     repo_opts = build_repo_opts(meta, opts)
 
     with_retry(meta, :delete, fn ->
@@ -568,12 +586,12 @@ defmodule Nebulex.Adapters.SQL do
 
   @impl true
   def take(
-        %{repo: repo, table: table, codec: codec, codec_opts: codec_opts, dialect: dialect} =
+        %{repo: repo, table: table, codec: codec, codec_state: codec_state, dialect: dialect} =
           meta,
         key,
         opts
       ) do
-    encoded_key = codec.encode_key(key, codec_opts)
+    encoded_key = codec.encode_key(key, codec_state)
     repo_opts = build_repo_opts(meta, opts)
     now = now()
 
@@ -590,7 +608,7 @@ defmodule Nebulex.Adapters.SQL do
             wrap_error(Nebulex.KeyError, key: key, reason: :not_found)
 
           {_, [{value, expires_at}]} when is_nil(expires_at) or expires_at > now ->
-            {:ok, codec.decode_value(value, codec_opts)}
+            {:ok, decode_value(meta, value)}
 
           {_, [{_value, _expires_at}]} ->
             wrap_error(Nebulex.KeyError, key: key, reason: :expired)
@@ -618,7 +636,7 @@ defmodule Nebulex.Adapters.SQL do
                   |> repo.delete_all(repo_opts)
 
                   if alive_entry?(expires_at, now) do
-                    {:ok, codec.decode_value(value, codec_opts)}
+                    {:ok, decode_value(meta, value)}
                   else
                     {:error, :expired}
                   end
@@ -637,14 +655,14 @@ defmodule Nebulex.Adapters.SQL do
 
   @impl true
   def update_counter(
-        %{repo: repo, codec: codec, codec_opts: codec_opts} = meta,
+        %{repo: repo, codec: codec, codec_state: codec_state} = meta,
         key,
         amount,
         default,
         ttl,
         opts
       ) do
-    encoded_key = codec.encode_key(key, codec_opts)
+    encoded_key = codec.encode_key(key, codec_state)
     repo_opts = build_repo_opts(meta, opts)
     tx_opts = build_write_tx_opts(meta, opts)
     now = now()
@@ -668,8 +686,7 @@ defmodule Nebulex.Adapters.SQL do
   end
 
   defp do_update_counter(
-         %{repo: repo, table: table, dialect: dialect, codec: codec, codec_opts: codec_opts} =
-           meta,
+         %{repo: repo, table: table, dialect: dialect} = meta,
          encoded_key,
          amount,
          default,
@@ -691,7 +708,7 @@ defmodule Nebulex.Adapters.SQL do
 
         row = %{
           key: encoded_key,
-          value: codec.encode_value(new_val, codec_opts),
+          value: encode_value(meta, new_val, opts),
           expires_at: exp,
           touched_at: now
         }
@@ -708,7 +725,7 @@ defmodule Nebulex.Adapters.SQL do
 
       [{_value, expires_at}] when not is_nil(expires_at) and expires_at <= now ->
         new_val = default + amount
-        encoded_val = codec.encode_value(new_val, codec_opts)
+        encoded_val = encode_value(meta, new_val, opts)
 
         from(c in table, where: c.key == ^encoded_key)
         |> repo.update_all(
@@ -719,12 +736,12 @@ defmodule Nebulex.Adapters.SQL do
         {:ok, new_val}
 
       [{value, _expires_at}] ->
-        case codec.decode_value(value, codec_opts) do
+        case decode_value(meta, value) do
           current when is_integer(current) ->
             new_val = current + amount
 
             if amount != 0 do
-              encoded_val = codec.encode_value(new_val, codec_opts)
+              encoded_val = encode_value(meta, new_val, opts)
 
               from(c in table, where: c.key == ^encoded_key)
               |> repo.update_all([set: [value: encoded_val, touched_at: now]], repo_opts)
@@ -740,11 +757,11 @@ defmodule Nebulex.Adapters.SQL do
 
   @impl true
   def has_key?(
-        %{repo: repo, table: table, codec: codec, codec_opts: codec_opts} = meta,
+        %{repo: repo, table: table, codec: codec, codec_state: codec_state} = meta,
         key,
         opts
       ) do
-    encoded_key = codec.encode_key(key, codec_opts)
+    encoded_key = codec.encode_key(key, codec_state)
     repo_opts = build_repo_opts(meta, opts)
     now = now()
 
@@ -760,8 +777,8 @@ defmodule Nebulex.Adapters.SQL do
   end
 
   @impl true
-  def ttl(%{repo: repo, table: table, codec: codec, codec_opts: codec_opts} = meta, key, opts) do
-    encoded_key = codec.encode_key(key, codec_opts)
+  def ttl(%{repo: repo, table: table, codec: codec, codec_state: codec_state} = meta, key, opts) do
+    encoded_key = codec.encode_key(key, codec_state)
     repo_opts = build_repo_opts(meta, opts)
     now = now()
 
@@ -791,12 +808,12 @@ defmodule Nebulex.Adapters.SQL do
 
   @impl true
   def expire(
-        %{repo: repo, table: table, codec: codec, codec_opts: codec_opts} = meta,
+        %{repo: repo, table: table, codec: codec, codec_state: codec_state} = meta,
         key,
         ttl,
         opts
       ) do
-    encoded_key = codec.encode_key(key, codec_opts)
+    encoded_key = codec.encode_key(key, codec_state)
     repo_opts = build_repo_opts(meta, opts)
     now = now()
     exp = expires_at(now, apply_jitter(ttl, Keyword.get(opts, :ttl_jitter, meta.ttl_jitter)))
@@ -813,8 +830,8 @@ defmodule Nebulex.Adapters.SQL do
   end
 
   @impl true
-  def touch(%{repo: repo, table: table, codec: codec, codec_opts: codec_opts} = meta, key, opts) do
-    encoded_key = codec.encode_key(key, codec_opts)
+  def touch(%{repo: repo, table: table, codec: codec, codec_state: codec_state} = meta, key, opts) do
+    encoded_key = codec.encode_key(key, codec_state)
     repo_opts = build_repo_opts(meta, opts)
     now = now()
 
@@ -838,7 +855,13 @@ defmodule Nebulex.Adapters.SQL do
     do: {:ok, 0}
 
   def execute(
-        %{repo: repo, table: table, codec: codec, codec_opts: codec_opts, batch_size: batch_size} =
+        %{
+          repo: repo,
+          table: table,
+          codec: codec,
+          codec_state: codec_state,
+          batch_size: batch_size
+        } =
           meta,
         %{op: op, query: {:in, keys}, select: select},
         opts
@@ -849,7 +872,7 @@ defmodule Nebulex.Adapters.SQL do
     encoded_keys =
       keys
       |> Enum.uniq()
-      |> Enum.map(&codec.encode_key(&1, codec_opts))
+      |> Enum.map(&codec.encode_key(&1, codec_state))
 
     retry_kind = if op == :delete_all, do: :delete, else: :read
 
@@ -920,7 +943,7 @@ defmodule Nebulex.Adapters.SQL do
   end
 
   def stream(
-        %{repo: repo, table: table, codec: codec, codec_opts: codec_opts} = meta,
+        %{repo: repo, table: table, codec: codec, codec_state: codec_state} = meta,
         %{query: {:in, keys}, select: select},
         opts
       ) do
@@ -933,7 +956,7 @@ defmodule Nebulex.Adapters.SQL do
       |> Stream.chunk_every(max_entries)
       |> Stream.flat_map(fn chunk ->
         now = now()
-        encoded_keys = Enum.map(chunk, &codec.encode_key(&1, codec_opts))
+        encoded_keys = Enum.map(chunk, &codec.encode_key(&1, codec_state))
 
         with_retry!(meta, fn ->
           from(c in table,
@@ -996,7 +1019,7 @@ defmodule Nebulex.Adapters.SQL do
   end
 
   defp build_ecto_query!(
-         %{table: table, codec: codec, codec_opts: codec_opts},
+         %{table: table, codec: codec, codec_state: codec_state},
          op,
          {:prefix, prefix},
          now
@@ -1010,7 +1033,7 @@ defmodule Nebulex.Adapters.SQL do
           from(c in table, where: is_nil(c.expires_at) or c.expires_at > ^now)
         end
 
-      Query.apply_prefix(base, prefix, codec, codec_opts)
+      Query.apply_prefix(base, prefix, codec, codec_state)
     else
       raise Nebulex.QueryError,
         query: {:prefix, prefix},
@@ -1054,22 +1077,22 @@ defmodule Nebulex.Adapters.SQL do
     select(query, [c], {c.key, c.value, c.expires_at, c.touched_at})
   end
 
-  defp project_row({k, v}, {:key, :value}, %{codec: codec, codec_opts: opts}) do
-    {codec.decode_key(k, opts), codec.decode_value(v, opts)}
+  defp project_row({k, v}, {:key, :value}, %{codec: codec, codec_state: state} = meta) do
+    {codec.decode_key(k, state), decode_value(meta, v)}
   end
 
-  defp project_row(k, :key, %{codec: codec, codec_opts: opts}) do
-    codec.decode_key(k, opts)
+  defp project_row(k, :key, %{codec: codec, codec_state: state}) do
+    codec.decode_key(k, state)
   end
 
-  defp project_row(v, :value, %{codec: codec, codec_opts: opts}) do
-    codec.decode_value(v, opts)
+  defp project_row(v, :value, meta) do
+    decode_value(meta, v)
   end
 
-  defp project_row({k, v, exp, touched}, :entry, %{codec: codec, codec_opts: opts}) do
+  defp project_row({k, v, exp, touched}, :entry, %{codec: codec, codec_state: state} = meta) do
     %Entry{
-      key: codec.decode_key(k, opts),
-      value: codec.decode_value(v, opts),
+      key: codec.decode_key(k, state),
+      value: decode_value(meta, v),
       expires_at: exp,
       touched_at: touched
     }
@@ -1190,11 +1213,31 @@ defmodule Nebulex.Adapters.SQL do
   defp extract_raw_key({raw_key, _v}, {:key, :value}), do: raw_key
   defp extract_raw_key({raw_key, _v, _exp, _touched}, :entry), do: raw_key
 
-  defp project_stream_row({_raw_key, v}, :value, %{codec: codec, codec_opts: opts}) do
-    codec.decode_value(v, opts)
+  defp project_stream_row({_raw_key, v}, :value, meta) do
+    decode_value(meta, v)
   end
 
   defp project_stream_row(row, select, meta), do: project_row(row, select, meta)
+
+  ## Value Serialization & Compression Helpers
+
+  defp encode_value(%{codec: codec, codec_state: state, compression: default_comp}, value, opts) do
+    comp = resolve_runtime_compression(default_comp, opts)
+    value |> codec.encode_value(state) |> Compressor.wrap(comp)
+  end
+
+  defp decode_value(%{codec: codec, codec_state: state, compression: comp}, raw) do
+    raw |> Compressor.unwrap(comp) |> codec.decode_value(state)
+  end
+
+  defp resolve_runtime_compression(default_comp, []), do: default_comp
+
+  defp resolve_runtime_compression(default_comp, opts) do
+    case Keyword.fetch(opts, :compression) do
+      {:ok, override} -> Compressor.resolve!(override)
+      :error -> default_comp
+    end
+  end
 
   ## Resilience, TTL & Options Helpers
 

@@ -105,6 +105,9 @@ defmodule NebulexSQL.MixProject do
         Extensibility: [
           Nebulex.Adapters.SQL.Codec,
           Nebulex.Adapters.SQL.Codec.Default,
+          Nebulex.Adapters.SQL.Compressor,
+          Nebulex.Adapters.SQL.Compressor.Zstd,
+          Nebulex.Adapters.SQL.Compressor.Zlib,
           Nebulex.Adapters.SQL.Dialect,
           Nebulex.Adapters.SQL.Dialect.Postgres,
           Nebulex.Adapters.SQL.Dialect.SQLite,

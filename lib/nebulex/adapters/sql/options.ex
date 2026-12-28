@@ -1,7 +1,7 @@
 defmodule Nebulex.Adapters.SQL.Options do
   @moduledoc false
 
-  alias Nebulex.Adapters.SQL.Codec
+  alias Nebulex.Adapters.SQL.{Codec, Compressor}
 
   start_opts = [
     repo: [
@@ -37,22 +37,29 @@ defmodule Nebulex.Adapters.SQL.Options do
       """
     ],
     codec: [
-      type: :atom,
+      type: {:custom, Codec, :validate_option, []},
+      type_doc: "`t:Nebulex.Adapters.SQL.Codec.option/0`",
       required: false,
       default: Codec.Default,
       doc: """
-      Codec module implementing `Nebulex.Adapters.SQL.Codec` for encoding and
-      decoding keys and values. Defaults to `Nebulex.Adapters.SQL.Codec.Default`.
+      Codec module or `{module, opts}` tuple implementing
+      `Nebulex.Adapters.SQL.Codec` for serializing keys and values. Defaults to
+      `Nebulex.Adapters.SQL.Codec.Default`. For the default codec, supports
+      `decode_opts:` (for example, `{Nebulex.Adapters.SQL.Codec.Default, decode_opts: [:safe]}`).
       """
     ],
-    codec_opts: [
-      type: :keyword_list,
+    compression: [
+      type: {:custom, Compressor, :validate_option, []},
+      type_doc: "`t:Nebulex.Adapters.SQL.Compressor.option/0`",
       required: false,
-      default: [],
+      default: false,
       doc: """
-      Options passed to the configured `:codec` module. For the default codec,
-      supports `:compress` (`false`, `true`, or `1..9`) and `:decode_opts`
-      (options passed to `:erlang.binary_to_term/2`, e.g., `[:safe]`).
+      Value compression configuration (see `Nebulex.Adapters.SQL.Compressor`).
+      Defaults to `false` (disabled). Accepts `false`/`nil`, `true` (auto-selects
+      `:zstd` on Erlang/OTP 28+, else `:zlib`), `:zstd`, `:zlib`, a custom
+      compressor module, or `{compressor, opts}` (supporting `:min_size`,
+      `:level`, and compressor-specific options). Can also be overridden per
+      write via `put/3` and `put_all/3`.
       """
     ],
     default_ttl: [

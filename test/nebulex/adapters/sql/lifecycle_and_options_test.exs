@@ -93,6 +93,17 @@ defmodule Nebulex.Adapters.SQL.LifecycleAndOptionsTest do
         Options.validate_start_opts!(repo: PostgresRepo, on_busy: :invalid)
       end
 
+      assert_raise NimbleOptions.ValidationError, fn ->
+        Options.validate_start_opts!(repo: PostgresRepo, compression: :invalid)
+      end
+
+      assert_raise NimbleOptions.ValidationError, fn ->
+        Options.validate_start_opts!(
+          repo: PostgresRepo,
+          codec: {Nebulex.Adapters.SQL.Codec.Default, bad: 1}
+        )
+      end
+
       assert is_binary(Options.start_options_docs())
     end
 
@@ -185,7 +196,7 @@ defmodule Nebulex.Adapters.SQL.LifecycleAndOptionsTest do
       assert {:error, %Nebulex.KeyError{reason: :not_found}} = DynamicTestCache.fetch(:ld)
     end
 
-    test "custom codec without prefix_bounds raises QueryError on prefix query" do
+    test "custom codec composes with compression and raises QueryError on prefix query without prefix_bounds" do
       pid =
         start_supervised!(
           {DynamicTestCache,
@@ -193,12 +204,20 @@ defmodule Nebulex.Adapters.SQL.LifecycleAndOptionsTest do
            repo: PostgresRepo,
            table: "nebulex_cache",
            codec: NoPrefixCodec,
+           compression: :zlib,
            repo_opts: [log: false]}
         )
 
       DynamicTestCache.put_dynamic_cache(pid)
       assert :ok = DynamicTestCache.put("a/1", 100)
       assert {:ok, 100} = DynamicTestCache.fetch("a/1")
+
+      big = String.duplicate("custom codec compressed payload ", 50)
+      assert :ok = DynamicTestCache.put("a/big", big)
+      assert {:ok, ^big} = DynamicTestCache.fetch("a/big")
+
+      assert {:ok, %{compression: Nebulex.Adapters.SQL.Compressor.Zlib}} =
+               DynamicTestCache.info(:storage)
 
       assert_raise Nebulex.QueryError, ~r/does not implement prefix_bounds/, fn ->
         DynamicTestCache.get_all(query: {:prefix, "a/"})

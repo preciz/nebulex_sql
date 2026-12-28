@@ -33,10 +33,15 @@ all behind the standard `Nebulex.Cache` and `Nebulex.Caching` APIs, with full
     wildcard pitfalls or collation issues).
   - Full `%Ecto.Query{}` composability via `Nebulex.Adapters.SQL.Query`.
   - Keyset-paginated lazy `stream/2` that works outside DB transactions.
-- **Fast, pluggable serialization**: `Nebulex.Adapters.SQL.Codec.Default`
-  passes raw binaries through without ETF wrapping or double-compression,
-  encodes terms deterministically for canonical map keys, and supports optional
-  zlib compression and `:decode_opts` (e.g., `[:safe]`).
+- **Fast, pluggable serialization & compression**:
+  - `Nebulex.Adapters.SQL.Codec.Default` passes raw binaries through without
+    ETF wrapping, encodes map/struct keys deterministically, and supports
+    `:decode_opts` (e.g., `[:safe]`).
+  - Orthogonal `Nebulex.Adapters.SQL.Compressor` layer with built-in **Zstd**
+    (Erlang/OTP 28+ `:zstd`) and **Zlib** (`:zlib`), `compression: true`
+    auto-selection, configurable `:min_size` threshold and `:level`, automatic
+    fallback for incompressible payloads, per-write overrides, and
+    self-describing wire tags for zero-downtime algorithm switching.
 - **Flexible Garbage Collection**: Opt into per-node background GC via
   `:gc_interval` (ideal for local SQLite) or leave it `nil` and sweep from a
   single cron/Oban worker (ideal for shared PostgreSQL), with optional
@@ -92,9 +97,14 @@ config :my_app, MyApp.Cache,
   repo: MyApp.Repo,
   table: "nebulex_cache",
   ttl_jitter: 0.2,
-  codec_opts: [compress: true],
+  compression: :zstd,
   repo_opts: [log: false]
 ```
+
+Compression also supports `compression: true` (auto-selects `:zstd` on OTP 28+,
+else `:zlib`), `{:zstd, level: 3, min_size: 256}`, `:zlib`, custom
+`Nebulex.Adapters.SQL.Compressor` modules, and per-write overrides like
+`MyApp.Cache.put("avatar.jpg", bytes, compression: false)`.
 
 **Node-local SQLite cache** (with background GC and busy-drop protection):
 

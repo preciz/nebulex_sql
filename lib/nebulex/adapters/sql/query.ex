@@ -23,6 +23,7 @@ defmodule Nebulex.Adapters.SQL.Query do
   import Ecto.Query
 
   alias Nebulex.Adapter
+  alias Nebulex.Adapters.SQL.Codec
   alias Nebulex.Time
 
   @doc """
@@ -63,20 +64,23 @@ defmodule Nebulex.Adapters.SQL.Query do
   def prefix(query, binary_prefix, cache_or_meta_or_opts \\ [])
 
   def prefix(query, binary_prefix, opts) when is_binary(binary_prefix) and is_list(opts) do
-    codec = Keyword.get(opts, :codec, Nebulex.Adapters.SQL.Codec.Default)
-    codec_opts = Keyword.get(opts, :codec_opts, [])
-    apply_prefix(query, binary_prefix, codec, codec_opts)
+    %{module: codec, state: codec_state} =
+      opts
+      |> Keyword.get(:codec, Codec.Default)
+      |> Codec.resolve!()
+
+    apply_prefix(query, binary_prefix, codec, codec_state)
   end
 
   def prefix(query, binary_prefix, cache_or_meta) when is_binary(binary_prefix) do
-    %{codec: codec, codec_opts: codec_opts} = resolve_meta(cache_or_meta)
-    apply_prefix(query, binary_prefix, codec, codec_opts)
+    %{codec: codec, codec_state: codec_state} = resolve_meta(cache_or_meta)
+    apply_prefix(query, binary_prefix, codec, codec_state)
   end
 
   @doc false
-  @spec apply_prefix(Ecto.Queryable.t(), binary(), module(), keyword()) :: Ecto.Query.t()
-  def apply_prefix(query, binary_prefix, codec, codec_opts) do
-    case codec.prefix_bounds(binary_prefix, codec_opts) do
+  @spec apply_prefix(Ecto.Queryable.t(), binary(), module(), term()) :: Ecto.Query.t()
+  def apply_prefix(query, binary_prefix, codec, codec_state) do
+    case codec.prefix_bounds(binary_prefix, codec_state) do
       {low, nil} ->
         from(c in query, where: c.key >= ^low)
 

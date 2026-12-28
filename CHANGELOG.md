@@ -20,7 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   graceful write-drop) dialects, plus a portable `Generic` dialect for other
   Ecto SQL adapters (MySQL/MyXQL, TDS, CockroachDB, etc.).
 - Pluggable `Nebulex.Adapters.SQL.Codec` behaviour and default binary-aware,
-  deterministic codec with optional zlib compression and `:decode_opts`.
+  deterministic codec with `:decode_opts` (`codec: {Codec.Default, decode_opts: [:safe]}`).
+- Orthogonal `Nebulex.Adapters.SQL.Compressor` behaviour with built-in Zstandard
+  (`:zstd` on Erlang/OTP 28+) and Zlib (`:zlib`), `compression: true`
+  auto-selection, `:min_size` threshold, incompressible fallback, per-write
+  overrides, and self-describing wire envelopes.
 - Composable Ecto querying via `Nebulex.Adapters.SQL.Query`, index-accelerated
   `{:prefix, binary}` queries, `:expired` queries, and keyset-paginated lazy
   streaming (`stream/2`).

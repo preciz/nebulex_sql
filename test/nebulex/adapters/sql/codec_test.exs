@@ -1,9 +1,42 @@
 defmodule Nebulex.Adapters.SQL.CodecTest do
   use ExUnit.Case, async: true
 
+  alias Nebulex.Adapters.SQL.Codec
   alias Nebulex.Adapters.SQL.Codec.Default
 
+  defmodule StatefulCodec do
+    @behaviour Nebulex.Adapters.SQL.Codec
+
+    @impl true
+    def init(opts) do
+      case Keyword.get(opts, :prefix) do
+        p when is_binary(p) -> {:ok, p}
+        _ -> {:error, "expected :prefix binary"}
+      end
+    end
+
+    @impl true
+    def encode_key(k, prefix), do: prefix <> :erlang.term_to_binary(k, [:deterministic])
+
+    @impl true
+    def decode_key(b, prefix) do
+      ^prefix = binary_part(b, 0, byte_size(prefix))
+
+      b
+      |> binary_part(byte_size(prefix), byte_size(b) - byte_size(prefix))
+      |> :erlang.binary_to_term()
+    end
+
+    @impl true
+    def encode_value(v, _prefix), do: :erlang.term_to_binary(v)
+
+    @impl true
+    def decode_value(b, _prefix), do: :erlang.binary_to_term(b)
+  end
+
   test "encodes and decodes binaries and terms losslessly" do
+    %{state: safe_state} = Codec.resolve!({Default, decode_opts: [:safe]})
+
     for val <- [
           "",
           "hello",
@@ -17,12 +50,7 @@ defmodule Nebulex.Adapters.SQL.CodecTest do
         ] do
       assert val == val |> Default.encode_key([]) |> Default.decode_key([])
       assert val == val |> Default.encode_value([]) |> Default.decode_value([])
-      assert val == val |> Default.encode_value(compress: true) |> Default.decode_value([])
-
-      assert val ==
-               val
-               |> Default.encode_value(compress: 6)
-               |> Default.decode_value(decode_opts: [:safe])
+      assert val == val |> Default.encode_value(safe_state) |> Default.decode_value(safe_state)
     end
   end
 
@@ -34,7 +62,7 @@ defmodule Nebulex.Adapters.SQL.CodecTest do
 
   test "raw binaries are not ETF-wrapped" do
     bin = <<1, 2, 3, 4>>
-    assert <<?b, 1, 2, 3, 4>> == Default.encode_value(bin, compress: true)
+    assert <<?b, 1, 2, 3, 4>> == Default.encode_value(bin, [])
     assert <<?b, 1, 2, 3, 4>> == Default.encode_key(bin, [])
   end
 
@@ -43,5 +71,28 @@ defmodule Nebulex.Adapters.SQL.CodecTest do
     assert {<<?b>>, <<?c>>} = Default.prefix_bounds("", [])
     assert {<<?b, 255, 255>>, <<?c>>} = Default.prefix_bounds(<<255, 255>>, [])
     assert {<<?b, "a", 255>>, <<?b, "b">>} = Default.prefix_bounds(<<"a", 255>>, [])
+  end
+
+  test "Codec.resolve/1 and resolve!/1 validate modules and options" do
+    assert {:ok, %{module: Default, state: []}} = Codec.resolve(Default)
+
+    assert {:ok, %{module: Default, state: [:safe]}} =
+             Codec.resolve({Default, decode_opts: [:safe]})
+
+    assert {:ok, %{module: Default, state: []}} = Codec.resolve(%{module: Default, state: []})
+
+    assert {:ok, %{module: StatefulCodec, state: "v1:"}} =
+             Codec.resolve({StatefulCodec, prefix: "v1:"})
+
+    assert {:error, _} = Codec.resolve({Default, unknown_opt: true})
+    assert {:error, _} = Codec.resolve({Default, decode_opts: :not_a_list})
+    assert {:error, _} = Codec.resolve({Default, [:not_a_keyword]})
+    assert {:error, _} = Codec.resolve(NonExistentCodec)
+    assert {:error, _} = Codec.resolve({StatefulCodec, prefix: 123})
+    assert {:error, _} = Codec.resolve(123)
+
+    assert_raise ArgumentError, fn ->
+      Codec.resolve!({Default, bad: true})
+    end
   end
 end
