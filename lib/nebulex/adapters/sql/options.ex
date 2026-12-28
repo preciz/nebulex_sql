@@ -62,15 +62,6 @@ defmodule Nebulex.Adapters.SQL.Options do
       write via `put/3` and `put_all/3`.
       """
     ],
-    default_ttl: [
-      type: :timeout,
-      required: false,
-      default: :infinity,
-      doc: """
-      Default TTL in milliseconds applied to writes when no `:ttl` option is
-      given. Defaults to `:infinity` (no expiration).
-      """
-    ],
     ttl_jitter: [
       type: {:custom, __MODULE__, :validate_jitter, []},
       type_doc: "`t:float/0` in `0.0..1.0` | `nil`",

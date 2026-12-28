@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Removed `:default_ttl` option to match Nebulex 3's `:ttl` semantics (where
+  omitted `:ttl` and explicit `ttl: :infinity` are indistinguishable at the
+  adapter boundary).
+
 ### Fixed
 
 - `on_busy: :drop` now returns `{:ok, 0}` for `delete_all/2` (instead of bare

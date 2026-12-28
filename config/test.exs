@@ -47,6 +47,5 @@ config :nebulex_sql, NebulexSQL.Test.CompressedPostgresCache,
   table: "nebulex_cache",
   codec: {Nebulex.Adapters.SQL.Codec.Default, decode_opts: [:safe]},
   compression: true,
-  default_ttl: :timer.seconds(60),
   ttl_jitter: 0.25,
   repo_opts: [log: false]

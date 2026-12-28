@@ -20,9 +20,9 @@ defmodule Nebulex.Adapters.SQL do
       `Nebulex.Adapter.KV`, `Nebulex.Adapter.CompositeKV`,
       `Nebulex.Adapter.Queryable`, `Nebulex.Adapter.Transaction`,
       `Nebulex.Adapter.Observable`, and `Nebulex.Adapter.Info` (with stats).
-    * **TTL & Jitter**: Millisecond-precision TTLs, optional `:default_ttl`,
-      optional `:ttl_jitter` to prevent thundering herds, lazy expiration on
-      read, and optional background or external GC sweeps.
+    * **TTL & Jitter**: Millisecond-precision TTLs, optional `:ttl_jitter` to
+      prevent thundering herds, lazy expiration on read, and optional background
+      or external GC sweeps.
     * **Rich Querying**: Supports `{:in, keys}`, `nil` (all alive), `:expired`,
       index-accelerated `{:prefix, binary}`, and arbitrary `%Ecto.Query{}`
       values via `Nebulex.Adapters.SQL.Query`, plus keyset-paginated lazy
@@ -130,7 +130,6 @@ defmodule Nebulex.Adapters.SQL do
     dialect = Keyword.fetch!(validated, :dialect) || Dialect.detect(repo)
     %{module: codec, state: codec_state} = Keyword.fetch!(validated, :codec)
     compression = Keyword.fetch!(validated, :compression)
-    default_ttl = Keyword.fetch!(validated, :default_ttl)
     ttl_jitter = Keyword.fetch!(validated, :ttl_jitter)
     lazy_delete = Keyword.fetch!(validated, :lazy_delete)
     gc_interval = Keyword.fetch!(validated, :gc_interval)
@@ -169,7 +168,6 @@ defmodule Nebulex.Adapters.SQL do
       codec: codec,
       codec_state: codec_state,
       compression: compression,
-      default_ttl: default_ttl,
       ttl_jitter: ttl_jitter,
       lazy_delete: lazy_delete,
       gc_interval: gc_interval,
@@ -1315,9 +1313,8 @@ defmodule Nebulex.Adapters.SQL do
   end
 
   defp resolve_ttl(meta, ttl, opts) do
-    effective = if ttl == :infinity, do: meta.default_ttl, else: ttl
     jitter = Keyword.get(opts, :ttl_jitter, meta.ttl_jitter)
-    apply_jitter(effective, jitter)
+    apply_jitter(ttl, jitter)
   end
 
   defp apply_jitter(:infinity, _jitter), do: :infinity

@@ -26,8 +26,8 @@ all behind the standard `Nebulex.Cache` and `Nebulex.Caching` APIs, with full
   - **Other Ecto adapters**: Portable `Generic` dialect (handles MyXQL, TDS,
     CockroachDB, etc.) and an extensible `Nebulex.Adapters.SQL.Dialect`
     behaviour.
-- **TTL & Jitter**: Millisecond TTLs, optional `:default_ttl`, and `:ttl_jitter`
-  (cache-wide or per-command) to prevent thundering-herd expirations.
+- **TTL & Jitter**: Millisecond TTLs and optional `:ttl_jitter` (cache-wide or
+  per-command) to prevent thundering-herd expirations.
 - **Rich Querying & Streaming**:
   - Standard Nebulex queries: `in: keys` and `query: nil`.
   - `query: :expired` for external/cron sweeps (e.g., Oban).

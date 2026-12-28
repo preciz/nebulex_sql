@@ -42,14 +42,18 @@ defmodule Nebulex.Adapters.SQL.PostgresTest do
       assert {:ok, :public_val} = PostgresCache.fetch("same_key")
     end
 
-    test "supports compressed values (terms and large binaries), :safe decode_opts, default_ttl, and ttl_jitter" do
+    test "supports compressed values (terms and large binaries), :safe decode_opts, and cache-level ttl_jitter" do
       payload = %{items: Enum.map(1..200, &%{id: &1, text: "repeated text #{rem(&1, 5)}"})}
-      assert :ok = CompressedPostgresCache.put("big", payload)
+      assert :ok = CompressedPostgresCache.put("big", payload, ttl: :timer.seconds(60))
       assert {:ok, ^payload} = CompressedPostgresCache.fetch("big")
 
-      # Verify default_ttl (60s) + jitter (0..25% -> 60s..75s) was applied
+      # Verify ttl (60s) + cache-level jitter (0..25% -> 60s..75s) was applied
       {:ok, rem_ttl} = CompressedPostgresCache.ttl("big")
       assert rem_ttl >= 55_000 and rem_ttl <= 76_000
+
+      # Explicit or omitted :infinity TTL stores non-expiring entry
+      assert :ok = CompressedPostgresCache.put("eternal", payload, ttl: :infinity)
+      assert {:ok, :infinity} = CompressedPostgresCache.ttl("eternal")
 
       # Verify stored bytes are significantly smaller than uncompressed ETF
       uncompressed_size = byte_size(:erlang.term_to_binary(payload))
