@@ -12,6 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Migrated from deprecated `c:Ecto.Repo.transaction/2` to `c:Ecto.Repo.transact/2`
   (requires Ecto `~> 3.13`).
 
+### Fixed
+
+- `stream/2` now preserves an existing `:offset` (literal or pinned) on custom
+  `%Ecto.Query{}` queries without a `:limit`, instead of resetting offset to `0`.
+- Passing a custom `%Ecto.Query{}` with a `:select` clause to `get_all/2` or
+  `stream/2` now raises a clear `Nebulex.QueryError` instead of
+  `Ecto.Query.CompileError`.
+
 ## [0.2.0] - 2026-12-28
 
 ### Changed

@@ -1033,6 +1033,15 @@ defmodule Nebulex.Adapters.SQL do
     end
   end
 
+  defp build_ecto_query!(_meta, op, %Ecto.Query{select: select} = ecto_query, _now)
+       when op in [:get_all, :stream] and not is_nil(select) do
+    raise Nebulex.QueryError,
+      query: ecto_query,
+      message:
+        "custom %Ecto.Query{} must not include a :select clause; " <>
+          "use Nebulex's :select option instead (:key, :value, {:key, :value}, or :entry)"
+  end
+
   defp build_ecto_query!(_meta, _op, %Ecto.Query{} = ecto_query, _now) do
     ecto_query
   end
@@ -1133,14 +1142,52 @@ defmodule Nebulex.Adapters.SQL do
     )
   end
 
-  defp offset_stream(
-         %{repo: repo} = meta,
-         %Ecto.Query{limit: limit} = query,
-         select,
-         _max,
-         repo_opts
-       )
+  defp offset_stream(meta, %Ecto.Query{limit: limit} = query, select, _max, repo_opts)
        when not is_nil(limit) do
+    single_query_stream(meta, query, select, repo_opts)
+  end
+
+  defp offset_stream(%{repo: repo} = meta, query, select, max_entries, repo_opts) do
+    case extract_initial_offset(query) do
+      {:ok, initial_offset} ->
+        base_query = exclude(query, :offset)
+
+        Stream.resource(
+          fn -> initial_offset end,
+          fn
+            :halt ->
+              {:halt, :halt}
+
+            current_offset ->
+              page =
+                with_retry!(meta, fn ->
+                  base_query
+                  |> limit(^max_entries)
+                  |> offset(^current_offset)
+                  |> apply_select(select)
+                  |> repo.all(repo_opts)
+                end)
+
+              case page do
+                [] ->
+                  {:halt, :halt}
+
+                rows ->
+                  next =
+                    if length(rows) < max_entries, do: :halt, else: current_offset + max_entries
+
+                  {Enum.map(rows, &project_row(&1, select, meta)), next}
+              end
+          end,
+          fn _ -> :ok end
+        )
+
+      :dynamic ->
+        single_query_stream(meta, query, select, repo_opts)
+    end
+  end
+
+  defp single_query_stream(%{repo: repo} = meta, query, select, repo_opts) do
     Stream.resource(
       fn -> :start end,
       fn
@@ -1162,37 +1209,21 @@ defmodule Nebulex.Adapters.SQL do
     )
   end
 
-  defp offset_stream(%{repo: repo} = meta, query, select, max_entries, repo_opts) do
-    Stream.resource(
-      fn -> 0 end,
-      fn
-        :halt ->
-          {:halt, :halt}
+  defp extract_initial_offset(%Ecto.Query{offset: nil}), do: {:ok, 0}
 
-        current_offset ->
-          page =
-            with_retry!(meta, fn ->
-              query
-              |> limit(^max_entries)
-              |> offset(^current_offset)
-              |> apply_select(select)
-              |> repo.all(repo_opts)
-            end)
-
-          case page do
-            [] ->
-              {:halt, :halt}
-
-            rows ->
-              next =
-                if length(rows) < max_entries, do: :halt, else: current_offset + max_entries
-
-              {Enum.map(rows, &project_row(&1, select, meta)), next}
-          end
-      end,
-      fn _ -> :ok end
-    )
+  defp extract_initial_offset(%Ecto.Query{offset: %Ecto.Query.QueryExpr{expr: n}})
+       when is_integer(n) and n >= 0 do
+    {:ok, n}
   end
+
+  defp extract_initial_offset(%Ecto.Query{
+         offset: %Ecto.Query.QueryExpr{expr: {:^, _, [0]}, params: [{n, _}]}
+       })
+       when is_integer(n) and n >= 0 do
+    {:ok, n}
+  end
+
+  defp extract_initial_offset(%Ecto.Query{}), do: :dynamic
 
   defp maybe_after_cursor(query, :start), do: query
   defp maybe_after_cursor(query, {:after, last_key}), do: where(query, [c], c.key > ^last_key)

@@ -255,6 +255,49 @@ defmodule Nebulex.Adapters.SQL.LifecycleAndOptionsTest do
 
       {:ok, stream} = PostgresCache.stream([query: ordered_q, select: :value], max_entries: 2)
       assert Enum.to_list(stream) == [5, 4, 3, 2, 1]
+
+      # Existing literal and pinned offset (without limit) are preserved across stream pages
+      lit_offset_q =
+        PostgresCache
+        |> CacheQuery.base()
+        |> CacheQuery.alive()
+        |> CacheQuery.prefix("q/", PostgresCache)
+        |> order_by([c], asc: c.key)
+        |> offset(2)
+
+      {:ok, lit_stream} =
+        PostgresCache.stream([query: lit_offset_q, select: :value], max_entries: 2)
+
+      assert Enum.to_list(lit_stream) == [3, 4, 5]
+
+      skip = 2
+
+      pin_offset_q =
+        PostgresCache
+        |> CacheQuery.base()
+        |> CacheQuery.alive()
+        |> CacheQuery.prefix("q/", PostgresCache)
+        |> order_by([c], asc: c.key)
+        |> offset(^skip)
+
+      {:ok, pin_stream} =
+        PostgresCache.stream([query: pin_offset_q, select: :value], max_entries: 2)
+
+      assert Enum.to_list(pin_stream) == [3, 4, 5]
+
+      # Custom %Ecto.Query{} with a :select clause raises Nebulex.QueryError
+      select_q =
+        PostgresCache
+        |> CacheQuery.base()
+        |> select([c], c.key)
+
+      assert_raise Nebulex.QueryError, ~r/must not include a :select clause/, fn ->
+        PostgresCache.get_all(query: select_q)
+      end
+
+      assert_raise Nebulex.QueryError, ~r/must not include a :select clause/, fn ->
+        PostgresCache.stream(query: select_q)
+      end
     end
   end
 end
